@@ -1,0 +1,70 @@
+import type { Metadata } from "next";
+import { ActionForm } from "@/components/action-form";
+import { requireBusiness } from "@/lib/auth";
+import { saveGeneral } from "./actions";
+
+export const metadata: Metadata = { title: "Settings" };
+
+export default async function GeneralSettings() {
+  const { business: b } = await requireBusiness();
+  return (
+    <ActionForm action={saveGeneral} className="space-y-6">
+      <section className="card grid gap-4 sm:grid-cols-2">
+        <h2 className="h2 sm:col-span-2">Business</h2>
+        <label className="text-sm sm:col-span-2">Business name<input name="name" defaultValue={b.name} className="input mt-1" required /></label>
+        <label className="text-sm">Your first name<input name="owner_name" defaultValue={b.owner_name ?? ""} className="input mt-1" /></label>
+        <label className="text-sm">
+          Your mobile (for alerts)
+          <input name="owner_mobile" defaultValue={b.owner_mobile ?? ""} className="input mt-1" inputMode="tel" />
+        </label>
+        <label className="text-sm">
+          Base postcode
+          <input name="home_postcode" defaultValue={b.home_postcode ?? ""} className="input mt-1 uppercase" />
+        </label>
+        <label className="text-sm">
+          Travel radius (miles, 0 if customers come to you)
+          <input name="travel_radius_miles" type="number" min={0} max={200} defaultValue={b.travel_radius_miles} className="input mt-1" />
+        </label>
+      </section>
+
+      <section className="card grid gap-4 sm:grid-cols-2">
+        <h2 className="h2 sm:col-span-2">Booking rules</h2>
+        <label className="text-sm sm:col-span-2">
+          How Onnie books
+          <select name="booking_mode" defaultValue={b.booking_mode} className="input mt-1">
+            <option value="approve">I approve each booking with one tap</option>
+            <option value="auto">Book free slots straight in</option>
+          </select>
+        </label>
+        <label className="text-sm">Gap between jobs (minutes)<input name="buffer_minutes" type="number" min={0} max={240} defaultValue={b.buffer_minutes} className="input mt-1" /></label>
+        <label className="text-sm">Minimum notice (hours)<input name="min_notice_hours" type="number" min={0} max={336} defaultValue={b.min_notice_hours} className="input mt-1" /></label>
+        <label className="text-sm">Book up to (days ahead)<input name="max_days_ahead" type="number" min={1} max={365} defaultValue={b.max_days_ahead} className="input mt-1" /></label>
+        <label className="text-sm">
+          Start times every
+          <select name="slot_step_minutes" defaultValue={b.slot_step_minutes} className="input mt-1">
+            <option value={15}>15 minutes</option>
+            <option value={30}>30 minutes</option>
+            <option value={60}>Hour</option>
+          </select>
+        </label>
+        <p className="hint sm:col-span-2">Onnie also allows driving time between jobs when it knows both postcodes.</p>
+      </section>
+
+      <section className="card space-y-4">
+        <h2 className="h2">What Onnie should know</h2>
+        <label className="block text-sm">
+          FAQs and notes for Onnie
+          <textarea name="faqs" rows={5} defaultValue={b.faqs ?? ""} className="input mt-1" placeholder="e.g. We take card or bank transfer. Parking: please leave the drive free. We don't do gas work." />
+        </label>
+        <label className="block text-sm">
+          Cancellation policy
+          <textarea name="cancellation_policy" rows={2} defaultValue={b.cancellation_policy ?? ""} className="input mt-1" placeholder="e.g. Free to cancel up to 24 hours before. Deposits are kept for later cancellations." />
+        </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="agent_enabled" defaultChecked={b.agent_enabled} />
+          Onnie replies to customers (untick to pause Onnie everywhere)
+        </label>
+      </section>
+    </ActionForm>
+  );
+}

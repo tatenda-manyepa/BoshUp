@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Onnie brand tokens. Change these to restyle the whole app. */
+@theme {
+  --color-brand-50: #eef1fe;
+  --color-brand-100: #dfe4fd;
+  --color-brand-500: #3d57e6;
+  --color-brand-600: #2a44d4;
+  --color-brand-700: #2236ad;
+  --color-sun-400: #ffc566;
+  --color-sun-500: #ffb547;
+  --color-ink: #101828;
+  --color-muted: #5b6474;
+  --color-line: #e4e7ee;
+  --color-canvas: #f7f7fb;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+@utility card {
+  @apply rounded-2xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)];
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+}
+@utility btn-secondary {
+  @apply btn border border-line bg-white text-ink hover:bg-canvas;
+}
+@utility btn-danger {
+  @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none placeholder:text-muted/70 focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-ink;
+}
+@utility hint {
+  @apply mt-1 text-xs text-muted;
+}
+@utility chip {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+@utility h1 {
+  @apply text-2xl font-bold tracking-tight text-ink;
+}
+@utility h2 {
+  @apply text-lg font-semibold text-ink;
+}

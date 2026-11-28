@@ -1,0 +1,194 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireBusiness } from "@/lib/auth";
+import { lookupPostcode, normalisePostcode } from "@/lib/geo";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { saveConnection } from "@/lib/whatsapp/connection";
+import { getNumberInfo, subscribeApp } from "@/lib/whatsapp/api";
+import type { ActionResult } from "../actions";
+
+const num = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+
+const General = z.object({
+  name: z.string().trim().min(2).max(80),
+  owner_name: z.string().trim().max(60).optional(),
+  owner_mobile: z.string().trim().max(20).optional(),
+  home_postcode: z.string().trim().max(10).optional(),
+  travel_radius_miles: num(0, 200),
+  buffer_minutes: num(0, 240),
+  min_notice_hours: num(0, 336),
+  max_days_ahead: num(1, 365),
+  slot_step_minutes: z.coerce.number().refine((v) => [15, 30, 60].includes(v)),
+  booking_mode: z.enum(["approve", "auto"]),
+  agent_enabled: z.preprocess((v) => v === "on", z.boolean()),
+  faqs: z.string().max(4000).optional(),
+  cancellation_policy: z.string().max(1000).optional(),
+});
+
+export async function saveGeneral(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase, business } = await requireBusiness();
+  const parsed = General.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const g = parsed.data;
+
+  let mobile: string | null = null;
+  if (g.owner_mobile) {
+    const d = g.owner_mobile.replace(/[^\d+]/g, "");
+    mobile = d.startsWith("+") ? d : d.startsWith("07") && d.length === 11 ? `+44${d.slice(1)}` : null;
+    if (!mobile) return { ok: false, error: "Mobile should look like 07… or +44…" };
+  }
+
+  const update: Record<string, unknown> = {
+    name: g.name,
+    owner_name: g.owner_name || null,
+    owner_mobile: mobile,
+    travel_radius_miles: g.travel_radius_miles,
+    buffer_minutes: g.buffer_minutes,
+    min_notice_hours: g.min_notice_hours,
+    max_days_ahead: g.max_days_ahead,
+    slot_step_minutes: g.slot_step_minutes,
+    booking_mode: g.booking_mode,
+    agent_enabled: g.agent_enabled,
+    faqs: g.faqs || null,
+    cancellation_policy: g.cancellation_policy || null,
+  };
+  if (g.home_postcode) {
+    const pc = normalisePostcode(g.home_postcode);
+    if (!pc) return { ok: false, error: "That postcode doesn't look right." };
+    if (pc !== business.home_postcode || business.home_lat == null) {
+      const found = await lookupPostcode(pc);
+      Object.assign(update, { home_postcode: pc, home_lat: found?.lat ?? null, home_lng: found?.lng ?? null });
+    }
+  } else {
+    Object.assign(update, { home_postcode: null, home_lat: null, home_lng: null });
+  }
+  const { error } = await supabase.from("businesses").update(update).eq("id", business.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app", "layout");
+  return { ok: true, message: "Saved." };
+}
+
+const ServiceForm = z.object({
+  id: z.string().uuid().optional().or(z.literal("")),
+  name: z.string().trim().min(1, "Name the service.").max(80),
+  description: z.string().trim().max(500).optional(),
+  duration_minutes: num(5, 1440),
+  price_from: z.string().optional(),
+  price_to: z.string().optional(),
+  price_note: z.string().trim().max(60).optional(),
+  deposit: z.string().optional(),
+  questions: z.string().max(1000).optional(),
+});
+
+const pence = (v?: string) => (v == null || v.trim() === "" ? null : Math.round(Number(v) * 100));
+
+export async function saveService(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase, business } = await requireBusiness();
+  const parsed = ServiceForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const s = parsed.data;
+  const row = {
+    business_id: business.id,
+    name: s.name,
+    description: s.description || null,
+    duration_minutes: s.duration_minutes,
+    price_from_pence: pence(s.price_from),
+    price_to_pence: pence(s.price_to),
+    price_note: s.price_note || null,
+    deposit_pence: pence(s.deposit) ?? 0,
+    questions: (s.questions ?? "").split("\n").map((q) => q.trim()).filter(Boolean),
+  };
+  if ([row.price_from_pence, row.price_to_pence, row.deposit_pence].some((v) => v != null && (Number.isNaN(v) || v < 0))) {
+    return { ok: false, error: "Prices must be numbers." };
+  }
+  const { error } = s.id
+    ? await supabase.from("services").update(row).eq("id", s.id)
+    : await supabase.from("services").insert({ ...row, sort: 999 });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app/settings/services");
+  return { ok: true, message: s.id ? "Service updated." : "Service added." };
+}
+
+export async function archiveService(id: string): Promise<ActionResult> {
+  const { supabase } = await requireBusiness();
+  await supabase.from("services").update({ active: false }).eq("id", id);
+  revalidatePath("/app/settings/services");
+  return { ok: true };
+}
+
+const HoursForm = z.array(
+  z.object({ weekday: z.number().int().min(1).max(7), start: z.string().regex(/^\d{2}:\d{2}/), end: z.string().regex(/^\d{2}:\d{2}/) }),
+);
+
+export async function saveHours(rows: z.input<typeof HoursForm>): Promise<ActionResult> {
+  const { supabase, business } = await requireBusiness();
+  const parsed = HoursForm.safeParse(rows);
+  if (!parsed.success) return { ok: false, error: "Check the times." };
+  if (parsed.data.some((r) => r.end.slice(0, 5) <= r.start.slice(0, 5))) return { ok: false, error: "Each finish time must be after its start time." };
+  const del = await supabase.from("working_hours").delete().eq("business_id", business.id);
+  if (del.error) return { ok: false, error: del.error.message };
+  if (parsed.data.length) {
+    const { error } = await supabase
+      .from("working_hours")
+      .insert(parsed.data.map((r) => ({ business_id: business.id, weekday: r.weekday, start_time: r.start, end_time: r.end })));
+    if (error) return { ok: false, error: error.message };
+  }
+  revalidatePath("/app/settings/hours");
+  return { ok: true, message: "Hours saved." };
+}
+
+export async function addTimeOff(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase, business } = await requireBusiness();
+  const from = String(form.get("from") ?? "");
+  const to = String(form.get("to") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return { ok: false, error: "Pick a start and end date." };
+  const { DateTime } = await import("luxon");
+  const starts = DateTime.fromISO(from, { zone: business.timezone }).startOf("day");
+  const ends = DateTime.fromISO(to, { zone: business.timezone }).endOf("day");
+  const { error } = await supabase.from("time_off").insert({
+    business_id: business.id,
+    starts_at: starts.toUTC().toISO(),
+    ends_at: ends.toUTC().toISO(),
+    reason: String(form.get("reason") ?? "") || null,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app/settings/hours");
+  return { ok: true, message: "Time off added. Onnie won't offer those days." };
+}
+
+export async function removeTimeOff(id: string): Promise<ActionResult> {
+  const { supabase } = await requireBusiness();
+  await supabase.from("time_off").delete().eq("id", id);
+  revalidatePath("/app/settings/hours");
+  return { ok: true };
+}
+
+/** Developer/test route: connect a number using IDs and a token from Meta's dashboard. */
+export async function connectManually(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { business } = await requireBusiness();
+  const phoneNumberId = String(form.get("phone_number_id") ?? "").trim();
+  const wabaId = String(form.get("waba_id") ?? "").trim();
+  const token = String(form.get("token") ?? "").trim();
+  if (!/^\d+$/.test(phoneNumberId) || !/^\d+$/.test(wabaId) || token.length < 20) {
+    return { ok: false, error: "Add the phone number ID, WhatsApp Business Account ID and an access token." };
+  }
+  try {
+    await subscribeApp(wabaId, token);
+    const info = await getNumberInfo(phoneNumberId, token);
+    await saveConnection(business.id, { waba_id: wabaId, phone_number_id: phoneNumberId, token, coexistence: false, ...info });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Couldn't connect." };
+  }
+  revalidatePath("/app", "layout");
+  return { ok: true, message: "Connected." };
+}
+
+export async function disconnectWhatsApp(): Promise<ActionResult> {
+  const { business } = await requireBusiness();
+  const db = createAdminClient();
+  await db.from("whatsapp_secrets").delete().eq("business_id", business.id);
+  await db.from("whatsapp_accounts").delete().eq("business_id", business.id);
+  revalidatePath("/app", "layout");
+  return { ok: true };
+}

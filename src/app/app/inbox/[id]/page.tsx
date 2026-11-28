@@ -1,0 +1,91 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { StatusChip } from "@/components/ui";
+import { requireBusiness } from "@/lib/auth";
+import { inServiceWindow } from "@/lib/conversations";
+import { fmtDayTime, fmtTime } from "@/lib/format";
+import type { Conversation, Customer, Message } from "@/lib/types";
+import { Composer } from "./composer";
+
+export const metadata: Metadata = { title: "Chat" };
+
+export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">) {
+  const { id } = await params;
+  const { supabase, business } = await requireBusiness();
+  const { data: conversation } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle<Conversation>();
+  if (!conversation) notFound();
+  const [{ data: customer }, { data: messages }, { data: bookings }] = await Promise.all([
+    supabase.from("customers").select("*").eq("id", conversation.customer_id).maybeSingle<Customer>(),
+    supabase.from("messages").select("*").eq("conversation_id", id).order("created_at").returns<Message[]>(),
+    supabase
+      .from("bookings")
+      .select("id, starts_at, status, services(name)")
+      .eq("conversation_id", id)
+      .order("starts_at", { ascending: false })
+      .returns<{ id: string; starts_at: string; status: string; services: { name: string } | null }[]>(),
+  ]);
+  const tz = business.timezone;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
+      <AutoRefresh seconds={5} />
+      <section className="card flex min-h-[70vh] flex-col">
+        <div className="mb-4 flex items-center justify-between border-b border-line pb-4">
+          <div>
+            <Link href="/app/inbox" className="text-sm text-muted">← Inbox</Link>
+            <h1 className="h2">{customer?.name ?? customer?.phone ?? "Customer"}</h1>
+          </div>
+          <StatusChip status={conversation.status} />
+        </div>
+        <div className="flex-1 space-y-3 overflow-y-auto">
+          {messages?.map((m) =>
+            m.author === "system" ? (
+              <p key={m.id} className="text-center text-xs text-red-700">{m.body}</p>
+            ) : (
+              <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? (m.author === "owner" ? "bg-ink text-white" : "bg-brand-600 text-white") : "bg-canvas"}`}>
+                  <p className="whitespace-pre-wrap">{m.body}</p>
+                  <p className={`mt-1 text-[11px] ${m.direction === "out" ? "text-white/70" : "text-muted"}`}>
+                    {m.author === "agent" ? "Onnie · " : m.author === "owner" ? "You · " : ""}
+                    {fmtTime(m.created_at, tz)}
+                  </p>
+                </div>
+              </div>
+            ),
+          )}
+        </div>
+        <div className="mt-4 border-t border-line pt-4">
+          <Composer conversationId={id} agentPaused={conversation.agent_paused} canSend={conversation.channel !== "whatsapp" || inServiceWindow(conversation)} />
+        </div>
+      </section>
+      <aside className="space-y-4">
+        <div className="card">
+          <h2 className="text-sm font-semibold">Customer</h2>
+          <dl className="mt-2 space-y-1 text-sm">
+            {customer?.phone && <div><dt className="inline text-muted">Phone: </dt><dd className="inline">{customer.phone}</dd></div>}
+            {customer?.postcode && <div><dt className="inline text-muted">Postcode: </dt><dd className="inline">{customer.postcode}</dd></div>}
+            {customer?.address && <div><dt className="inline text-muted">Address: </dt><dd className="inline">{customer.address}</dd></div>}
+            {customer?.notes && <div><dt className="text-muted">Notes</dt><dd className="whitespace-pre-wrap">{customer.notes}</dd></div>}
+          </dl>
+        </div>
+        <div className="card">
+          <h2 className="text-sm font-semibold">Bookings from this chat</h2>
+          {bookings?.length ? (
+            <ul className="mt-2 space-y-2 text-sm">
+              {bookings.map((b) => (
+                <li key={b.id} className="flex items-center justify-between gap-2">
+                  <span>{b.services?.name ?? "Booking"}<br /><span className="text-muted">{fmtDayTime(b.starts_at, tz)}</span></span>
+                  <StatusChip status={b.status} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-muted">None yet.</p>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

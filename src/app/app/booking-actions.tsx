@@ -1,0 +1,55 @@
+"use client";
+import { useState, useTransition } from "react";
+import { approveBooking, declineBooking, resolveHandover, setBookingStatus, type ActionResult } from "./actions";
+
+function useAction() {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const run = (fn: () => Promise<ActionResult>) =>
+    start(async () => {
+      const r = await fn();
+      setError(r.ok ? null : r.error);
+    });
+  return { pending, error, run };
+}
+
+export function ApproveButtons({ id }: { id: string }) {
+  const { pending, error, run } = useAction();
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex gap-2">
+        <button className="btn-primary px-3 py-1.5" disabled={pending} onClick={() => run(() => approveBooking(id))}>Approve</button>
+        <button className="btn-secondary px-3 py-1.5" disabled={pending} onClick={() => run(() => declineBooking(id))}>Decline</button>
+      </div>
+      {error && <p className="text-xs text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+export function DoneButtons({ id }: { id: string }) {
+  const { pending, run } = useAction();
+  return (
+    <div className="flex gap-2">
+      <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => setBookingStatus(id, "completed"))}>Done</button>
+      <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => setBookingStatus(id, "no_show"))}>No-show</button>
+    </div>
+  );
+}
+
+export function CancelButton({ id }: { id: string }) {
+  const { pending, run } = useAction();
+  return (
+    <button className="text-xs font-medium text-red-700 hover:underline" disabled={pending} onClick={() => run(() => setBookingStatus(id, "cancelled"))}>
+      Cancel booking
+    </button>
+  );
+}
+
+export function ResolveButton({ id }: { id: string }) {
+  const { pending, run } = useAction();
+  return (
+    <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => resolveHandover(id))}>
+      Mark sorted
+    </button>
+  );
+}

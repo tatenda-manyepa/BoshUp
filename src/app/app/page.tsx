@@ -1,0 +1,188 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { DateTime } from "luxon";
+import { Empty, Notice, PageHeader, StatusChip } from "@/components/ui";
+import { requireBusiness } from "@/lib/auth";
+import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
+import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
+
+export const metadata: Metadata = { title: "Today" };
+
+type BookingRow = {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  source: string;
+  postcode: string | null;
+  job_details: string | null;
+  conversation_id: string | null;
+  customers: { name: string | null; phone: string | null } | null;
+  services: { name: string } | null;
+};
+
+export default async function TodayPage({ searchParams }: PageProps<"/app">) {
+  const { supabase, business } = await requireBusiness();
+  const { welcome } = await searchParams;
+  const tz = business.timezone;
+  const dayStart = DateTime.now().setZone(tz).startOf("day");
+  const dayEnd = dayStart.endOf("day");
+
+  const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, customers(name, phone), services(name)";
+  const [pending, today, handovers, wa, recent] = await Promise.all([
+    supabase.from("bookings").select(select).eq("business_id", business.id).eq("status", "pending").order("starts_at").returns<BookingRow[]>(),
+    supabase
+      .from("bookings")
+      .select(select)
+      .eq("business_id", business.id)
+      .in("status", ["confirmed", "completed", "no_show"])
+      .gte("starts_at", dayStart.toUTC().toISO()!)
+      .lte("starts_at", dayEnd.toUTC().toISO()!)
+      .order("starts_at")
+      .returns<BookingRow[]>(),
+    supabase
+      .from("handovers")
+      .select("id, reason, summary, urgent, created_at, conversation_id")
+      .eq("business_id", business.id)
+      .is("resolved_at", null)
+      .order("created_at", { ascending: false }),
+    supabase.from("whatsapp_accounts").select("display_phone, status").eq("business_id", business.id).maybeSingle(),
+    supabase
+      .from("conversations")
+      .select("id, channel, status, last_message_at, customers(name, phone)")
+      .eq("business_id", business.id)
+      .neq("channel", "test")
+      .order("last_message_at", { ascending: false })
+      .limit(5)
+      .returns<{ id: string; channel: string; status: string; last_message_at: string; customers: { name: string | null; phone: string | null } | null }[]>(),
+  ]);
+
+  const connected = wa.data?.status === "connected";
+  const needsYou = (pending.data?.length ?? 0) + (handovers.data?.length ?? 0);
+
+  return (
+    <>
+      <PageHeader
+        title={`Hi ${business.owner_name ?? "there"}`}
+        subtitle={needsYou ? `${needsYou} thing${needsYou === 1 ? "" : "s"} need${needsYou === 1 ? "s" : ""} you. Everything else, Onnie's on it.` : "Nothing needs you right now. Onnie's on it."}
+      />
+
+      {(welcome || !connected) && (
+        <section className="card mb-6">
+          <h2 className="h2">Get Onnie answering</h2>
+          <ol className="mt-3 space-y-3 text-sm">
+            <li className="flex items-start gap-3">
+              <span className="chip bg-emerald-100 text-emerald-800">Done</span>
+              <span>Business, services and hours set up</span>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="chip bg-brand-100 text-brand-700">2</span>
+              <span>
+                <Link className="font-semibold text-brand-600" href="/app/try">Try Onnie</Link> as if you were a customer. Test bookings don&apos;t count.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className={`chip ${connected ? "bg-emerald-100 text-emerald-800" : "bg-brand-100 text-brand-700"}`}>{connected ? "Done" : "3"}</span>
+              <span>
+                {connected ? (
+                  <>WhatsApp connected ({wa.data?.display_phone})</>
+                ) : (
+                  <>
+                    <Link className="font-semibold text-brand-600" href="/app/settings/whatsapp">Connect your WhatsApp number</Link> so Onnie can reply to customers.
+                  </>
+                )}
+              </span>
+            </li>
+          </ol>
+        </section>
+      )}
+
+      {needsYou > 0 && (
+        <section className="mb-6">
+          <h2 className="h2 mb-3">Needs you</h2>
+          <div className="space-y-3">
+            {handovers.data?.map((h) => (
+              <div key={h.id} className={`card flex flex-wrap items-start justify-between gap-3 ${h.urgent ? "border-red-300" : ""}`}>
+                <div>
+                  <p className="font-semibold">{h.urgent ? "Urgent: " : ""}{h.reason.replace(/_/g, " ")}</p>
+                  <p className="text-sm text-muted">{h.summary}</p>
+                  <p className="mt-1 text-xs text-muted">{fmtRelative(h.created_at)}</p>
+                </div>
+                <div className="flex gap-2">
+                  {h.conversation_id && <Link className="btn-primary px-3 py-1.5" href={`/app/inbox/${h.conversation_id}`}>Open chat</Link>}
+                  <ResolveButton id={h.id} />
+                </div>
+              </div>
+            ))}
+            {pending.data?.map((b) => (
+              <div key={b.id} className="card flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">
+                    {b.services?.name ?? "Booking"} · {fmtDayTime(b.starts_at, tz)}
+                    {b.source === "test" && <span className="chip ml-2 bg-gray-100 text-gray-600">Test</span>}
+                  </p>
+                  <p className="text-sm text-muted">
+                    {b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}
+                  </p>
+                  {b.job_details && <p className="mt-1 text-sm">{b.job_details}</p>}
+                </div>
+                <ApproveButtons id={b.id} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section>
+          <h2 className="h2 mb-3">Today&apos;s jobs</h2>
+          {today.data?.length ? (
+            <div className="space-y-2">
+              {today.data.map((b) => (
+                <div key={b.id} className="card flex items-center justify-between gap-3 py-4">
+                  <div className="flex items-center gap-4">
+                    <p className="w-16 text-sm font-bold">{fmtTime(b.starts_at, tz)}</p>
+                    <div>
+                      <p className="font-semibold">{b.services?.name ?? "Booking"}</p>
+                      <p className="text-sm text-muted">{b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}</p>
+                    </div>
+                  </div>
+                  {b.status === "confirmed" ? <DoneButtons id={b.id} /> : <StatusChip status={b.status} />}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty title="No jobs today">New bookings appear here and in your diary.</Empty>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="h2">Latest chats</h2>
+            <Link href="/app/inbox" className="text-sm font-semibold text-brand-600">All chats</Link>
+          </div>
+          {recent.data?.length ? (
+            <div className="card divide-y divide-line p-0">
+              {recent.data.map((c) => (
+                <Link key={c.id} href={`/app/inbox/${c.id}`} className="flex items-center justify-between px-5 py-3 hover:bg-canvas">
+                  <span className="font-medium">{c.customers?.name ?? c.customers?.phone ?? "Customer"}</span>
+                  <span className="flex items-center gap-2 text-xs text-muted">
+                    <StatusChip status={c.status} /> {fmtRelative(c.last_message_at)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <Empty title="No chats yet">{connected ? "When customers message your WhatsApp, Onnie replies and the chat shows here." : "Connect WhatsApp to start."}</Empty>
+          )}
+        </section>
+      </div>
+
+      {!connected && (
+        <div className="mt-6">
+          <Notice>Onnie can&apos;t reply to real customers until your WhatsApp number is connected.</Notice>
+        </div>
+      )}
+    </>
+  );
+}

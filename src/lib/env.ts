@@ -1,0 +1,21 @@
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable ${name}. See .env.example.`);
+  return value;
+}
+
+export const env = {
+  supabaseUrl: () => required("NEXT_PUBLIC_SUPABASE_URL"),
+  supabasePublishableKey: () => required("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+  supabaseSecretKey: () => required("SUPABASE_SECRET_KEY"),
+  appUrl: () => process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  anthropicKey: () => required("ANTHROPIC_API_KEY"),
+  anthropicModel: () => process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
+  metaAppId: () => required("NEXT_PUBLIC_META_APP_ID"),
+  metaAppSecret: () => required("META_APP_SECRET"),
+  whatsappVerifyToken: () => required("WHATSAPP_VERIFY_TOKEN"),
+  graphVersion: () => process.env.WHATSAPP_GRAPH_VERSION || "v24.0",
+  registerPin: () => process.env.WHATSAPP_REGISTER_PIN || "",
+  ownerTemplate: () => process.env.WHATSAPP_OWNER_TEMPLATE || "",
+  ownerTemplateLang: () => process.env.WHATSAPP_OWNER_TEMPLATE_LANG || "en_GB",
+};

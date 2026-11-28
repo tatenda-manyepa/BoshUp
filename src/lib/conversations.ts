@@ -1,0 +1,160 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { runAgent } from "@/lib/agent/run";
+import type { Channel, Conversation, Customer } from "@/lib/types";
+import { GraphError, sendText } from "@/lib/whatsapp/api";
+
+export type InboundInput = {
+  businessId: string;
+  channel: Channel;
+  externalId: string;
+  phone?: string | null;
+  profileName?: string | null;
+  body: string;
+  waMessageId?: string | null;
+  meta?: Record<string, unknown>;
+};
+
+/**
+ * Store a customer's message, creating the customer and conversation if new.
+ * Returns null if this exact WhatsApp message was already stored (Meta retries).
+ */
+export async function recordInbound(db: SupabaseClient, input: InboundInput) {
+  let customer: Customer | null = null;
+  const { data: existingConv } = await db
+    .from("conversations")
+    .select("customer_id")
+    .eq("business_id", input.businessId)
+    .eq("channel", input.channel)
+    .eq("external_id", input.externalId)
+    .maybeSingle();
+  if (existingConv?.customer_id) {
+    const { data } = await db.from("customers").select("*").eq("id", existingConv.customer_id).maybeSingle<Customer>();
+    customer = data;
+  }
+  if (!customer && input.phone) {
+    const { data } = await db
+      .from("customers")
+      .select("*")
+      .eq("business_id", input.businessId)
+      .eq("phone", input.phone)
+      .maybeSingle<Customer>();
+    customer = data;
+  }
+  if (!customer) {
+    const { data, error } = await db
+      .from("customers")
+      .insert({
+        business_id: input.businessId,
+        phone: input.phone ?? null,
+        wa_id: input.channel === "whatsapp" ? input.externalId : null,
+        name: input.profileName ?? null,
+      })
+      .select("*")
+      .single<Customer>();
+    if (error) throw new Error(`Customer insert failed: ${error.message}`);
+    customer = data;
+  }
+
+  const now = new Date().toISOString();
+  const { data: conversation, error: convErr } = await db
+    .from("conversations")
+    .upsert(
+      {
+        business_id: input.businessId,
+        channel: input.channel,
+        external_id: input.externalId,
+        customer_id: customer.id,
+        last_message_at: now,
+        last_inbound_at: now,
+      },
+      { onConflict: "business_id,channel,external_id" },
+    )
+    .select("*")
+    .single<Conversation>();
+  if (convErr || !conversation) throw new Error(`Conversation upsert failed: ${convErr?.message}`);
+
+  const { data: message, error: msgErr } = await db
+    .from("messages")
+    .insert({
+      business_id: input.businessId,
+      conversation_id: conversation.id,
+      direction: "in",
+      author: "customer",
+      body: input.body,
+      wa_message_id: input.waMessageId ?? null,
+      meta: input.meta ?? {},
+    })
+    .select("id")
+    .single();
+  if (msgErr) {
+    if (msgErr.code === "23505") return null; // duplicate delivery
+    throw new Error(`Message insert failed: ${msgErr.message}`);
+  }
+  return { conversation, customer, messageId: message.id as string };
+}
+
+export async function recordOutbound(
+  db: SupabaseClient,
+  conversation: Pick<Conversation, "id" | "business_id">,
+  author: "agent" | "owner" | "system",
+  body: string,
+  extra: { waMessageId?: string | null; meta?: Record<string, unknown> } = {},
+) {
+  await db.from("messages").insert({
+    business_id: conversation.business_id,
+    conversation_id: conversation.id,
+    direction: "out",
+    author,
+    body,
+    wa_message_id: extra.waMessageId ?? null,
+    meta: extra.meta ?? {},
+  });
+  await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversation.id);
+}
+
+/** True while WhatsApp still allows free-form replies (24 hours after the customer's last message). */
+export function inServiceWindow(conversation: Pick<Conversation, "last_inbound_at">, now = new Date()): boolean {
+  if (!conversation.last_inbound_at) return false;
+  return now.getTime() - Date.parse(conversation.last_inbound_at) < 24 * 3_600_000 - 60_000;
+}
+
+/** Send a message to the customer on their channel and store it. */
+export async function deliver(
+  db: SupabaseClient,
+  conversation: Conversation,
+  author: "agent" | "owner",
+  body: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (conversation.channel === "whatsapp") {
+    if (!inServiceWindow(conversation)) {
+      return { ok: false, error: "More than 24 hours since the customer's last message, so WhatsApp only allows approved templates." };
+    }
+    const [{ data: account }, { data: secret }] = await Promise.all([
+      db.from("whatsapp_accounts").select("phone_number_id").eq("business_id", conversation.business_id).maybeSingle(),
+      db.from("whatsapp_secrets").select("access_token").eq("business_id", conversation.business_id).maybeSingle(),
+    ]);
+    if (!account || !secret) return { ok: false, error: "WhatsApp isn't connected." };
+    try {
+      const waId = await sendText(account.phone_number_id, secret.access_token, conversation.external_id, body);
+      await recordOutbound(db, conversation, author, body, { waMessageId: waId });
+      return { ok: true };
+    } catch (err) {
+      const message = err instanceof GraphError ? err.message : "Sending failed";
+      await recordOutbound(db, conversation, "system", `Not delivered: ${message}`, { meta: { failed_body: body } });
+      return { ok: false, error: message };
+    }
+  }
+  // Test chat (and later SMS/voice handled elsewhere): just store it.
+  await recordOutbound(db, conversation, author, body);
+  return { ok: true };
+}
+
+/** Let Onnie answer the latest customer message, and deliver the reply. */
+export async function respond(db: SupabaseClient, conversationId: string, options: Omit<Parameters<typeof runAgent>[1], "conversationId"> = {}) {
+  const result = await runAgent(db, { conversationId, ...options });
+  if (!result.reply) return result;
+  const { data: conversation } = await db.from("conversations").select("*").eq("id", conversationId).single<Conversation>();
+  if (conversation) await deliver(db, conversation, "agent", result.reply);
+  return result;
+}
