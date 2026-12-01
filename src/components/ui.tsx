@@ -3,13 +3,10 @@ import type { ReactNode } from "react";
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-bold tracking-tight ${className}`}>
-      <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-600 text-white">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-          <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" strokeWidth="3" />
-          <circle cx="17.5" cy="6.5" r="2.5" fill="#ffb547" />
-        </svg>
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-[15px] font-extrabold leading-none tracking-tighter text-white" aria-hidden="true">
+        B<span className="text-sun-500">!</span>
       </span>
-      <span className="text-lg">onnie</span>
+      <span className="text-lg" aria-label="BoshUp!">Bosh<span className="text-sun-500">Up!</span></span>
     </span>
   );
 }
@@ -53,7 +50,7 @@ const statusLabels: Record<string, string> = {
   completed: "Done",
   no_show: "No-show",
   needs_owner: "Needs you",
-  open: "Onnie's on it",
+  open: "On it",
   closed: "Closed",
 };
 
