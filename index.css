@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* pulsing "live" dot on the project money tracker */
+@keyframes kt-pulse { 0% { box-shadow: 0 0 0 0 rgba(19,162,107,.55); } 70% { box-shadow: 0 0 0 7px rgba(19,162,107,0); } 100% { box-shadow: 0 0 0 0 rgba(19,162,107,0); } }
+.kt-live-dot { animation: kt-pulse 2s infinite; }
+
+@keyframes kt-spin { to { transform: rotate(360deg); } }
+.kt-spin { animation: kt-spin 1s linear infinite; }
+
+/* softer, on-brand map tiles (OpenStreetMap) */
+.kt-tiles { filter: grayscale(0.55) brightness(1.04) contrast(0.92); }
+
+/* forms in pop-ups: one column on phones */
+@media (max-width: 640px) {
+  .kt-modal-card .grid { grid-template-columns: 1fr !important; }
+  .kt-modal-card [class*="col-span-"] { grid-column: auto !important; }
+}
+
+/* notes list: delete icon shows on hover (always on touch screens) */
+.kt-note-row .kt-note-del { opacity: 0; transition: opacity .15s; }
+.kt-note-row:hover .kt-note-del { opacity: 1; }
+@media (pointer: coarse) { .kt-note-row .kt-note-del { opacity: 1; } }
+
+/* checklist: row tools show on hover (always on touch screens) */
+.kt-ck-row .kt-ck-tools { opacity: 0; transition: opacity .15s; }
+.kt-ck-row:hover .kt-ck-tools, .kt-ck-row:focus-within .kt-ck-tools { opacity: 1; }
+.kt-ck-row:hover { background: rgba(13,33,61,.03); }
+@media (pointer: coarse) { .kt-ck-row .kt-ck-tools { opacity: 1; } }
+
+/* tasks: edit and My Day planning controls (smooth, eased) */
+.kt-plan-btn { display: inline-flex; align-items: center; justify-content: center; transition: color .2s cubic-bezier(.4,0,.2,1), transform .2s cubic-bezier(.4,0,.2,1); }
+.kt-plan-btn:hover { color: #0D213D !important; transform: translateY(-1px); }
+.kt-plan-seg { transition: background .2s cubic-bezier(.4,0,.2,1), color .2s cubic-bezier(.4,0,.2,1), box-shadow .2s cubic-bezier(.4,0,.2,1); }
+.kt-task-title { cursor: pointer; transition: color .2s cubic-bezier(.4,0,.2,1); }
+.kt-task-title:hover { color: #21406A !important; }
