@@ -5,8 +5,24 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <main className="grid min-h-screen md:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden overflow-hidden bg-brand-700 p-10 text-white md:flex md:flex-col md:justify-between">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-sun-500/10 blur-3xl" aria-hidden="true" />
-        <div className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-brand-500/70 blur-3xl" aria-hidden="true" />
+        <video
+          className="absolute inset-0 h-full w-full object-cover motion-reduce:hidden"
+          src="/videos/hero-1b.mp4"
+          poster="/videos/hero-1b.jpg"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute inset-0 hidden bg-cover bg-center motion-reduce:block"
+          style={{ backgroundImage: "url(/videos/hero-1b.jpg)" }}
+          aria-hidden="true"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-brand-700/95 via-brand-700/80 to-brand-700/45" aria-hidden="true" />
+        <div className="absolute inset-0 bg-gradient-to-t from-navy-900/70 via-transparent to-navy-900/30" aria-hidden="true" />
         <Link href="/" className="relative"><Logo tone="dark" /></Link>
         <div className="relative max-w-md animate-rise">
           <p className="eyebrow mb-4 text-sun-500">6:42pm · On the job</p>
