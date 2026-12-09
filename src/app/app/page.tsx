@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DateTime } from "luxon";
-import { Empty, Notice, PageHeader, StatusChip } from "@/components/ui";
+import { Empty, Hero, Notice, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
@@ -25,7 +25,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   const { supabase, business } = await requireBusiness();
   const { welcome } = await searchParams;
   const tz = business.timezone;
-  const dayStart = DateTime.now().setZone(tz).startOf("day");
+  const now = DateTime.now().setZone(tz);
+  const greeting = now.hour < 12 ? "Morning" : now.hour < 18 ? "Afternoon" : "Evening";
+  const dayStart = now.startOf("day");
   const dayEnd = dayStart.endOf("day");
 
   const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, customers(name, phone), services(name)";
@@ -62,33 +64,53 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
 
   return (
     <>
-      <PageHeader
-        title={`Hi ${business.owner_name ?? "there"}`}
-        subtitle={needsYou ? `${needsYou} thing${needsYou === 1 ? "" : "s"} need${needsYou === 1 ? "s" : ""} you. Everything else, Onnie's on it.` : "Nothing needs you right now. Onnie's on it."}
-      />
+      <Hero
+        eyebrow={`${now.toFormat("h:mma").toLowerCase()} · ${now.toFormat("cccc")}`}
+        title={
+          <>
+            {greeting}, <span className="text-sun-500">{business.owner_name ?? "there"}.</span>
+          </>
+        }
+      >
+        <p>
+          {needsYou
+            ? `${needsYou} thing${needsYou === 1 ? "" : "s"} need${needsYou === 1 ? "s" : ""} you. Everything else, BoshUp!'s on it.`
+            : "Nothing needs you right now. You do the work, BoshUp!'s on it."}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          {needsYou > 0 && (
+            <a href="#needs-you" className="btn-primary">
+              See what needs you <span aria-hidden="true">→</span>
+            </a>
+          )}
+          <Link href="/app/diary" className="btn border border-white/20 bg-white/10 text-white backdrop-blur hover:-translate-y-0.5 hover:bg-white/20">
+            Open diary
+          </Link>
+        </div>
+      </Hero>
 
       {(welcome || !connected) && (
         <section className="card mb-6">
-          <h2 className="h2">Get Onnie answering</h2>
+          <h2 className="h2">Get BoshUp! answering</h2>
           <ol className="mt-3 space-y-3 text-sm">
             <li className="flex items-start gap-3">
               <span className="chip bg-emerald-100 text-emerald-800">Done</span>
               <span>Business, services and hours set up</span>
             </li>
             <li className="flex items-start gap-3">
-              <span className="chip bg-brand-100 text-brand-700">2</span>
+              <span className="chip bg-sun-500 text-ink">2</span>
               <span>
-                <Link className="font-semibold text-brand-600" href="/app/try">Try Onnie</Link> as if you were a customer. Test bookings don&apos;t count.
+                <Link className="link" href="/app/try">Try BoshUp!</Link> as if you were a customer. Test bookings don&apos;t count.
               </span>
             </li>
             <li className="flex items-start gap-3">
-              <span className={`chip ${connected ? "bg-emerald-100 text-emerald-800" : "bg-brand-100 text-brand-700"}`}>{connected ? "Done" : "3"}</span>
+              <span className={`chip ${connected ? "bg-emerald-100 text-emerald-800" : "bg-sun-500 text-ink"}`}>{connected ? "Done" : "3"}</span>
               <span>
                 {connected ? (
                   <>WhatsApp connected ({wa.data?.display_phone})</>
                 ) : (
                   <>
-                    <Link className="font-semibold text-brand-600" href="/app/settings/whatsapp">Connect your WhatsApp number</Link> so Onnie can reply to customers.
+                    <Link className="link" href="/app/settings/whatsapp">Connect your WhatsApp number</Link> so BoshUp! can reply to customers.
                   </>
                 )}
               </span>
@@ -98,7 +120,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
       )}
 
       {needsYou > 0 && (
-        <section className="mb-6">
+        <section id="needs-you" className="mb-6 scroll-mt-6">
           <h2 className="h2 mb-3">Needs you</h2>
           <div className="space-y-3">
             {handovers.data?.map((h) => (
@@ -141,7 +163,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
               {today.data.map((b) => (
                 <div key={b.id} className="card flex items-center justify-between gap-3 py-4">
                   <div className="flex items-center gap-4">
-                    <p className="w-16 text-sm font-bold">{fmtTime(b.starts_at, tz)}</p>
+                    <p className="w-[4.5rem] shrink-0 rounded-lg bg-brand-700 px-2 py-1 text-center font-display text-sm font-bold text-sun-500">{fmtTime(b.starts_at, tz)}</p>
                     <div>
                       <p className="font-semibold">{b.services?.name ?? "Booking"}</p>
                       <p className="text-sm text-muted">{b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}</p>
@@ -159,12 +181,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="h2">Latest chats</h2>
-            <Link href="/app/inbox" className="text-sm font-semibold text-brand-600">All chats</Link>
+            <Link href="/app/inbox" className="link text-sm">All chats</Link>
           </div>
           {recent.data?.length ? (
             <div className="card divide-y divide-line p-0">
               {recent.data.map((c) => (
-                <Link key={c.id} href={`/app/inbox/${c.id}`} className="flex items-center justify-between px-5 py-3 hover:bg-canvas">
+                <Link key={c.id} href={`/app/inbox/${c.id}`} className="flex items-center justify-between px-5 py-3 transition duration-200 hover:bg-sun-50/60">
                   <span className="font-medium">{c.customers?.name ?? c.customers?.phone ?? "Customer"}</span>
                   <span className="flex items-center gap-2 text-xs text-muted">
                     <StatusChip status={c.status} /> {fmtRelative(c.last_message_at)}
@@ -173,14 +195,14 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
               ))}
             </div>
           ) : (
-            <Empty title="No chats yet">{connected ? "When customers message your WhatsApp, Onnie replies and the chat shows here." : "Connect WhatsApp to start."}</Empty>
+            <Empty title="No chats yet">{connected ? "When customers message your WhatsApp, BoshUp! replies and the chat shows here." : "Connect WhatsApp to start."}</Empty>
           )}
         </section>
       </div>
 
       {!connected && (
         <div className="mt-6">
-          <Notice>Onnie can&apos;t reply to real customers until your WhatsApp number is connected.</Notice>
+          <Notice>BoshUp! can&apos;t reply to real customers until your WhatsApp number is connected.</Notice>
         </div>
       )}
     </>

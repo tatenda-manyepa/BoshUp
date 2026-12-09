@@ -67,7 +67,7 @@ function seed(overrides: Record<string, unknown> = {}) {
     slot_step_minutes: 60,
     booking_mode: "approve",
     agent_enabled: true,
-    agent_name: "Onnie",
+    agent_name: "BoshUp!",
     faqs: null,
     cancellation_policy: null,
     plan: "trial",
@@ -124,7 +124,7 @@ beforeEach(() => {
   seed();
 });
 
-describe("Onnie agent", () => {
+describe("BoshUp! agent", () => {
   it("checks availability, books a real free slot and replies", async () => {
     const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-1", body: "Hi, can you service my Worcester boiler? M14 5RT. I'm Sam" });
     let offered: { start: string; label: string }[] = [];
@@ -136,7 +136,7 @@ describe("Onnie agent", () => {
       },
       (msgs) => {
         const r = lastToolResult(msgs);
-        return [text(`Hi Sam, I'm Onnie, Dave's AI assistant. You're booked in for *${r.when}*; Dave will confirm shortly.`)];
+        return [text(`Hi Sam, I'm BoshUp!, Dave's AI assistant. You're booked in for *${r.when}*; Dave will confirm shortly.`)];
       },
     ]);
 

@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { TestChat } from "./test-chat";
 
-export const metadata: Metadata = { title: "Try Onnie" };
+export const metadata: Metadata = { title: "Try BoshUp!" };
 
 export default async function TryPage() {
   const { supabase, business, userId } = await requireBusiness();
@@ -22,8 +22,8 @@ export default async function TryPage() {
   return (
     <>
       <PageHeader
-        title="Try Onnie"
-        subtitle="Chat as a customer would. Onnie uses your real services, hours and diary. Test bookings are marked Test and cleared when you start again."
+        title="Try BoshUp!"
+        subtitle="Chat as a customer would. BoshUp! uses your real services, hours and diary. Test bookings are marked Test and cleared when you start again."
       />
       <TestChat sessionId={sessionId} messages={(messages ?? []) as never} businessName={business.name} />
     </>

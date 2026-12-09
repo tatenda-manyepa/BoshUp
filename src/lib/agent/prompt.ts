@@ -6,7 +6,7 @@ import { isMobileBusiness } from "@/lib/data";
 import type { Customer } from "@/lib/types";
 
 /**
- * The instructions Onnie follows for one business. Kept stable between turns
+ * The instructions BoshUp! follows for one business. Kept stable between turns
  * (so it can be cached); the current time and customer details go at the end.
  */
 export function buildSystemPrompt(ctx: BusinessContext): string {

@@ -1,46 +1,95 @@
 @import "tailwindcss";
 
-/* Onnie brand tokens. Change these to restyle the whole app. */
+/* BoshUp! brand tokens, matched to the product site (navy + gold).
+   Change these to restyle the whole app. */
 @theme {
-  --color-brand-50: #eef1fe;
-  --color-brand-100: #dfe4fd;
-  --color-brand-500: #3d57e6;
-  --color-brand-600: #2a44d4;
-  --color-brand-700: #2236ad;
-  --color-sun-400: #ffc566;
-  --color-sun-500: #ffb547;
-  --color-ink: #101828;
-  --color-muted: #5b6474;
-  --color-line: #e4e7ee;
-  --color-canvas: #f7f7fb;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  /* "brand" is the navy scale: links, selected states, headings */
+  --color-brand-50: #eef2f8;
+  --color-brand-100: #dde5f0;
+  --color-brand-500: #21406a;
+  --color-brand-600: #16304f;
+  --color-brand-700: #0d213d;
+  --color-navy-800: #081629;
+  --color-navy-900: #060f1f;
+  /* "sun" is the gold: buttons, highlights, the "Up!" */
+  --color-sun-50: #fff6cc;
+  --color-sun-400: #ffe066;
+  --color-sun-500: #ffd43b;
+  --color-sun-600: #f2b705;
+  --color-wa: #25d366;
+  --color-wa-bubble: #dcf8c6;
+  --color-ink: #0d213d;
+  --color-muted: #5d6b80;
+  --color-line: #e3e8ef;
+  --color-canvas: #f4f6f9;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.6s var(--ease-smooth) both;
+  --animate-pop: pop 0.45s var(--ease-smooth) both;
+  --animate-blink: blink 1.4s ease-in-out infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 1; }
+  }
 }
 
 body {
-  background: var(--color-canvas);
+  background:
+    radial-gradient(1200px 500px at 100% -10%, rgb(255 212 59 / 0.10), transparent 60%),
+    var(--color-canvas);
   color: var(--color-ink);
 }
 
+::selection {
+  background: var(--color-sun-500);
+  color: var(--color-ink);
+}
+
+/* Smooth, eased motion everywhere, and none for people who ask for less. */
+a, button, input, select, textarea, summary {
+  transition-timing-function: var(--ease-smooth);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @utility card {
-  @apply rounded-2xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)];
+  @apply rounded-[22px] border border-line bg-white p-5 shadow-[0_24px_60px_-32px_rgba(13,33,61,0.28)];
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition duration-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+  @apply btn bg-sun-500 text-ink shadow-[0_12px_28px_-12px_rgba(242,183,5,0.75)] hover:-translate-y-0.5 hover:bg-sun-400 hover:shadow-[0_16px_32px_-12px_rgba(242,183,5,0.9)];
 }
 @utility btn-secondary {
-  @apply btn border border-line bg-white text-ink hover:bg-canvas;
+  @apply btn border border-line bg-white text-ink hover:-translate-y-0.5 hover:border-brand-100 hover:bg-brand-50;
+}
+@utility btn-navy {
+  @apply btn bg-brand-700 text-white hover:-translate-y-0.5 hover:bg-brand-600;
 }
 @utility btn-danger {
   @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
 }
 @utility input {
-  @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none placeholder:text-muted/70 focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm transition duration-200 outline-none placeholder:text-muted/70 focus:border-sun-600 focus:ring-4 focus:ring-sun-500/25;
 }
 @utility label {
-  @apply mb-1.5 block text-sm font-medium text-ink;
+  @apply mb-1.5 block text-sm font-semibold text-ink;
 }
 @utility hint {
   @apply mt-1 text-xs text-muted;
@@ -48,9 +97,21 @@ body {
 @utility chip {
   @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
 }
+@utility eyebrow {
+  @apply inline-flex items-center gap-2.5 text-xs font-bold uppercase tracking-[0.18em] text-sun-600 before:block before:h-[3px] before:w-5 before:rounded-full before:bg-current;
+}
 @utility h1 {
-  @apply text-2xl font-bold tracking-tight text-ink;
+  @apply font-display text-3xl font-extrabold tracking-[-0.03em] text-ink;
 }
 @utility h2 {
-  @apply text-lg font-semibold text-ink;
+  @apply font-display text-lg font-bold tracking-[-0.01em] text-ink;
+}
+@utility link {
+  @apply font-semibold text-brand-700 underline decoration-sun-500 decoration-2 underline-offset-4 transition duration-200 hover:decoration-sun-600 hover:text-brand-500;
+}
+@utility choice {
+  @apply rounded-xl border border-line bg-white px-4 py-3 text-left text-sm transition duration-200 hover:-translate-y-0.5 hover:border-sun-500 hover:shadow-[0_12px_24px_-16px_rgba(13,33,61,0.35)];
+}
+@utility choice-on {
+  @apply border-sun-500 bg-sun-50 ring-2 ring-sun-500/40;
 }

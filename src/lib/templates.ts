@@ -1,6 +1,6 @@
 /**
  * Starter setups by business type. Picking one pre-fills services, prices,
- * hours and the questions Onnie asks, so sign-up takes minutes. Everything can
+ * hours and the questions BoshUp! asks, so sign-up takes minutes. Everything can
  * be edited afterwards. Prices are typical UK starting points, not advice.
  */
 export type TemplateService = {

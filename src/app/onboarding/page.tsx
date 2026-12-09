@@ -4,7 +4,7 @@ import { Logo } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { Wizard } from "./wizard";
 
-export const metadata: Metadata = { title: "Set up Onnie" };
+export const metadata: Metadata = { title: "Set up BoshUp!" };
 
 export default async function OnboardingPage() {
   const { supabase, userId } = await requireUser();
@@ -14,7 +14,7 @@ export default async function OnboardingPage() {
     <main className="min-h-screen px-4 py-8">
       <div className="mx-auto mb-8 flex max-w-2xl items-center justify-between">
         <Logo />
-        <span className="text-sm text-muted">About 5 minutes</span>
+        <span className="chip bg-sun-50 py-1 text-amber-900 ring-1 ring-sun-500/50">About 5 minutes</span>
       </div>
       <Wizard defaultName="" />
     </main>

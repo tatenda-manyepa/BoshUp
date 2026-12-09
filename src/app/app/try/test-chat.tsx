@@ -33,14 +33,17 @@ export function TestChat({ sessionId, messages, businessName }: { sessionId: str
   }
 
   return (
-    <div className="mx-auto max-w-md overflow-hidden rounded-[2rem] border-8 border-ink bg-[#ece5dd] shadow-xl">
+    <div className="mx-auto max-w-md overflow-hidden rounded-[2rem] border-8 border-brand-700 bg-[#ece5dd] shadow-[0_30px_60px_-25px_rgba(6,15,31,0.45)]">
       <div className="flex items-center justify-between bg-[#075e54] px-4 py-3 text-white">
-        <div>
+        <div className="flex items-center gap-3">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-sun-500 font-display text-sm font-extrabold text-ink" aria-hidden="true">B!</span>
+          <div>
           <p className="font-semibold">{businessName}</p>
-          <p className="text-xs text-white/80">Test chat · answered by Onnie</p>
+          <p className="text-xs text-white/80">Test chat · answered by BoshUp!</p>
+          </div>
         </div>
         <button
-          className="rounded-lg bg-white/15 px-2 py-1 text-xs"
+          className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold transition duration-200 hover:bg-white/25"
           onClick={() => start(async () => { await resetTestChat(sessionId); router.refresh(); })}
           disabled={pending}
         >
@@ -52,23 +55,27 @@ export function TestChat({ sessionId, messages, businessName }: { sessionId: str
           <div className="space-y-2 pt-8 text-center">
             <p className="text-sm text-gray-600">Message as if you were a customer. Try one of these:</p>
             {STARTERS.map((s) => (
-              <button key={s} onClick={() => send(s)} className="mx-auto block rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">
+              <button key={s} onClick={() => send(s)} className="mx-auto block rounded-full bg-white px-3.5 py-1.5 text-sm shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-sun-50 hover:shadow-md">
                 {s}
               </button>
             ))}
           </div>
         )}
         {messages.filter((m) => m.author !== "system").map((m) => (
-          <div key={m.id} className={`flex ${m.direction === "in" ? "justify-end" : "justify-start"}`}>
-            <p className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm shadow-sm ${m.direction === "in" ? "bg-[#dcf8c6]" : "bg-white"}`}>{m.body}</p>
+          <div key={m.id} className={`flex animate-pop ${m.direction === "in" ? "justify-end" : "justify-start"}`}>
+            <p className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm shadow-sm ${m.direction === "in" ? "bg-wa-bubble" : "bg-white"}`}>{m.body}</p>
           </div>
         ))}
         {optimistic && (
           <>
-            <div className="flex justify-end">
-              <p className="max-w-[85%] whitespace-pre-wrap rounded-xl bg-[#dcf8c6] px-3 py-2 text-sm shadow-sm">{optimistic}</p>
+            <div className="flex animate-pop justify-end">
+              <p className="max-w-[85%] whitespace-pre-wrap rounded-xl bg-wa-bubble px-3 py-2 text-sm shadow-sm">{optimistic}</p>
             </div>
-            <p className="text-xs text-gray-500">Onnie is typing…</p>
+            <p className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label="BoshUp! is typing">
+              <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted" />
+              <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted [animation-delay:200ms]" />
+              <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted [animation-delay:400ms]" />
+            </p>
           </>
         )}
         <div ref={endRef} />

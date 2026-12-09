@@ -30,7 +30,7 @@ export default async function GeneralSettings() {
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="h2 sm:col-span-2">Booking rules</h2>
         <label className="text-sm sm:col-span-2">
-          How Onnie books
+          How BoshUp! books
           <select name="booking_mode" defaultValue={b.booking_mode} className="input mt-1">
             <option value="approve">I approve each booking with one tap</option>
             <option value="auto">Book free slots straight in</option>
@@ -47,13 +47,13 @@ export default async function GeneralSettings() {
             <option value={60}>Hour</option>
           </select>
         </label>
-        <p className="hint sm:col-span-2">Onnie also allows driving time between jobs when it knows both postcodes.</p>
+        <p className="hint sm:col-span-2">BoshUp! also allows driving time between jobs when it knows both postcodes.</p>
       </section>
 
       <section className="card space-y-4">
-        <h2 className="h2">What Onnie should know</h2>
+        <h2 className="h2">What BoshUp! should know</h2>
         <label className="block text-sm">
-          FAQs and notes for Onnie
+          FAQs and notes for BoshUp!
           <textarea name="faqs" rows={5} defaultValue={b.faqs ?? ""} className="input mt-1" placeholder="e.g. We take card or bank transfer. Parking: please leave the drive free. We don't do gas work." />
         </label>
         <label className="block text-sm">
@@ -62,7 +62,7 @@ export default async function GeneralSettings() {
         </label>
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" name="agent_enabled" defaultChecked={b.agent_enabled} />
-          Onnie replies to customers (untick to pause Onnie everywhere)
+          BoshUp! replies to customers (untick to pause BoshUp! everywhere)
         </label>
       </section>
     </ActionForm>

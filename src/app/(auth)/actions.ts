@@ -35,7 +35,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   });
   if (error) return { error: error.message };
   if (data.session) redirect("/onboarding");
-  return { message: "Nearly there. We've emailed you a link to confirm your address, then you can set up Onnie." };
+  return { message: "Nearly there. We've emailed you a link to confirm your address, then you can set up BoshUp!." };
 }
 
 export async function signOut() {

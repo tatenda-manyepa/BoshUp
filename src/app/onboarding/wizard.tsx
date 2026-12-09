@@ -105,17 +105,17 @@ export function Wizard({ defaultName }: { defaultName: string }) {
         {STEPS.map((label, i) => (
           <li
             key={label}
-            className={`rounded-full px-3 py-1 ${i === step ? "bg-brand-600 text-white" : i < step ? "bg-brand-100 text-brand-700" : "bg-white text-muted"}`}
+            className={`rounded-full px-3.5 py-1.5 transition duration-300 ${i === step ? "bg-brand-700 text-white shadow-[0_10px_20px_-10px_rgba(13,33,61,0.6)]" : i < step ? "bg-sun-500 text-ink" : "border border-line bg-white text-muted"}`}
           >
             {i + 1}. {label}
           </li>
         ))}
       </ol>
 
-      <div className="card">
+      <div key={step} className="card animate-rise p-6 md:p-7">
         {step === 0 && (
           <div>
-            <h2 className="h2">What kind of business are you?</h2>
+            <h2 className="h1 text-2xl">What kind of business are you?</h2>
             <p className="mb-5 mt-1 text-sm text-muted">We&apos;ll fill in typical services and prices. You can change everything.</p>
             <div className="space-y-5">
               {groups.map(([group, list]) => (
@@ -127,7 +127,7 @@ export function Wizard({ defaultName }: { defaultName: string }) {
                         key={t.id}
                         type="button"
                         onClick={() => pickType(t.id)}
-                        className="rounded-xl border border-line px-4 py-3 text-left text-sm font-medium hover:border-brand-500 hover:bg-brand-50"
+                        className="choice font-medium"
                       >
                         {t.label}
                       </button>
@@ -141,7 +141,7 @@ export function Wizard({ defaultName }: { defaultName: string }) {
 
         {step === 1 && (
           <div className="space-y-4">
-            <h2 className="h2">About you</h2>
+            <h2 className="h1 text-2xl">About you</h2>
             <div>
               <label className="label" htmlFor="bn">Business name</label>
               <input id="bn" className="input" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Dave's Plumbing" />
@@ -150,7 +150,7 @@ export function Wizard({ defaultName }: { defaultName: string }) {
               <div>
                 <label className="label" htmlFor="on">Your first name</label>
                 <input id="on" className="input" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
-                <p className="hint">Onnie says &quot;I&apos;ll check with {ownerName || "you"}&quot;.</p>
+                <p className="hint">BoshUp! says &quot;I&apos;ll check with {ownerName || "you"}&quot;.</p>
               </div>
               <div>
                 <label className="label" htmlFor="om">Your mobile (for alerts)</label>
@@ -160,11 +160,11 @@ export function Wizard({ defaultName }: { defaultName: string }) {
             <fieldset>
               <legend className="label">Where do you work?</legend>
               <div className="grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => setMobile(true)} className={`rounded-xl border px-4 py-3 text-left text-sm ${mobile ? "border-brand-500 bg-brand-50" : "border-line"}`}>
+                <button type="button" onClick={() => setMobile(true)} className={`choice ${mobile ? "choice-on" : ""}`}>
                   <span className="font-semibold">I go to customers</span>
-                  <span className="block text-muted">Onnie allows travel time</span>
+                  <span className="block text-muted">BoshUp! allows travel time</span>
                 </button>
-                <button type="button" onClick={() => setMobile(false)} className={`rounded-xl border px-4 py-3 text-left text-sm ${!mobile ? "border-brand-500 bg-brand-50" : "border-line"}`}>
+                <button type="button" onClick={() => setMobile(false)} className={`choice ${!mobile ? "choice-on" : ""}`}>
                   <span className="font-semibold">Customers come to me</span>
                   <span className="block text-muted">Salon, studio, shop</span>
                 </button>
@@ -191,8 +191,8 @@ export function Wizard({ defaultName }: { defaultName: string }) {
 
         {step === 2 && (
           <div>
-            <h2 className="h2">Your services</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">Onnie only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted.</p>
+            <h2 className="h1 text-2xl">Your services</h2>
+            <p className="mb-4 mt-1 text-sm text-muted">BoshUp! only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted.</p>
             <div className="space-y-3">
               {services.map((s, i) => (
                 <div key={i} className="rounded-xl border border-line p-3">
@@ -223,7 +223,7 @@ export function Wizard({ defaultName }: { defaultName: string }) {
                     </label>
                   </div>
                   {s.questions.length > 0 && (
-                    <p className="mt-2 text-xs text-muted">Onnie asks: {s.questions.join(" · ")}</p>
+                    <p className="mt-2 text-xs text-muted">BoshUp! asks: {s.questions.join(" · ")}</p>
                   )}
                   {s.price_from_pence != null && (
                     <p className="mt-1 text-xs text-muted">Shown as {s.price_from_pence === 0 ? "free" : `from ${formatPence(s.price_from_pence)}`}{s.price_note ? ` (${s.price_note})` : ""}</p>
@@ -243,8 +243,8 @@ export function Wizard({ defaultName }: { defaultName: string }) {
 
         {step === 3 && (
           <div>
-            <h2 className="h2">When can customers book?</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">Onnie only offers times inside these hours. You can add split shifts and days off later.</p>
+            <h2 className="h1 text-2xl">When can customers book?</h2>
+            <p className="mb-4 mt-1 text-sm text-muted">BoshUp! only offers times inside these hours. You can add split shifts and days off later.</p>
             <div className="space-y-2">
               {days.map((d, i) => (
                 <div key={d.weekday} className="flex items-center gap-3">
@@ -269,15 +269,15 @@ export function Wizard({ defaultName }: { defaultName: string }) {
 
         {step === 4 && (
           <div>
-            <h2 className="h2">How should Onnie book?</h2>
+            <h2 className="h1 text-2xl">How should BoshUp! book?</h2>
             <div className="mt-4 grid gap-3">
-              <button type="button" onClick={() => setBookingMode("approve")} className={`rounded-xl border px-4 py-3 text-left ${bookingMode === "approve" ? "border-brand-500 bg-brand-50" : "border-line"}`}>
+              <button type="button" onClick={() => setBookingMode("approve")} className={`choice text-base ${bookingMode === "approve" ? "choice-on" : ""}`}>
                 <span className="font-semibold">I approve each booking (recommended to start)</span>
-                <span className="block text-sm text-muted">Onnie holds the slot and you confirm it with one tap.</span>
+                <span className="block text-sm text-muted">BoshUp! holds the slot and you confirm it with one tap.</span>
               </button>
-              <button type="button" onClick={() => setBookingMode("auto")} className={`rounded-xl border px-4 py-3 text-left ${bookingMode === "auto" ? "border-brand-500 bg-brand-50" : "border-line"}`}>
+              <button type="button" onClick={() => setBookingMode("auto")} className={`choice text-base ${bookingMode === "auto" ? "choice-on" : ""}`}>
                 <span className="font-semibold">Book straight in</span>
-                <span className="block text-sm text-muted">Onnie confirms free slots immediately. You can change this any time.</span>
+                <span className="block text-sm text-muted">BoshUp! confirms free slots immediately. You can change this any time.</span>
               </button>
             </div>
           </div>

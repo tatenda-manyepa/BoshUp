@@ -242,7 +242,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
 
   const label = slotLabel(start.getTime(), b.timezone);
   if (status === "pending" && t.conversation.channel !== "test") {
-    await notifyOwner(t.db, b, `New booking request: ${service.name} for ${name}, ${label}. Open Onnie to approve.`);
+    await notifyOwner(t.db, b, `New booking request: ${service.name} for ${name}, ${label}. Open BoshUp! to approve.`);
   }
   t.actions.push(`book_appointment:${status}:${service.name}:${label}`);
   return {

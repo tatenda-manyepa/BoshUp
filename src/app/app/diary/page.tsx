@@ -68,7 +68,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
           const isToday = day.hasSame(DateTime.now().setZone(tz), "day");
           return (
             <section key={day.toISODate()}>
-              <h2 className={`mb-2 text-sm font-semibold ${isToday ? "text-brand-600" : "text-muted"}`}>
+              <h2 className={`mb-2 text-sm font-semibold ${isToday ? "eyebrow" : "text-muted"}`}>
                 {day.toFormat("cccc d LLLL")}{isToday ? " · Today" : ""}
               </h2>
               {list.length ? (
@@ -89,7 +89,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        {b.conversation_id && <Link className="text-xs font-semibold text-brand-600" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
+                        {b.conversation_id && <Link className="link text-xs" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
                         {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} />}
                         <StatusChip status={b.status} />
                       </div>

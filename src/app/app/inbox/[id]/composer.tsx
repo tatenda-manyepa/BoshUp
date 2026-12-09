@@ -13,13 +13,13 @@ export function Composer({ conversationId, agentPaused, canSend }: { conversatio
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas px-4 py-3 text-sm">
-        <span>{agentPaused ? "You're handling this chat. Onnie is paused here." : "Onnie is replying in this chat."}</span>
+        <span>{agentPaused ? "You're handling this chat. BoshUp! is paused here." : "BoshUp! is replying in this chat."}</span>
         <button
           className="btn-secondary px-3 py-1.5"
           disabled={toggling}
           onClick={() => startToggle(async () => void (await setAgentPaused(conversationId, !agentPaused)))}
         >
-          {agentPaused ? "Hand back to Onnie" : "Take over"}
+          {agentPaused ? "Hand back to BoshUp!" : "Take over"}
         </button>
       </div>
       <form ref={formRef} action={action} className="flex gap-2">
@@ -28,7 +28,7 @@ export function Composer({ conversationId, agentPaused, canSend }: { conversatio
           name="body"
           rows={2}
           className="input flex-1 resize-none"
-          placeholder={canSend ? "Write to the customer. Onnie pauses while you reply." : "WhatsApp only allows replies within 24 hours of the customer's last message."}
+          placeholder={canSend ? "Write to the customer. BoshUp! pauses while you reply." : "WhatsApp only allows replies within 24 hours of the customer's last message."}
           disabled={!canSend}
         />
         <button className="btn-primary self-end" disabled={pending || !canSend}>{pending ? "Sending…" : "Send"}</button>

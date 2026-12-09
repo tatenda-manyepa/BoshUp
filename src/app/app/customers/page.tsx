@@ -57,7 +57,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                   <tr key={c.id}>
                     <td className="px-5 py-3">
                       <span className="flex items-center gap-3">
-                        <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">{initials(c.name)}</span>
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-700 font-display text-xs font-bold text-sun-500">{initials(c.name)}</span>
                         <span className="font-medium">{c.name ?? "Unknown"}</span>
                       </span>
                     </td>

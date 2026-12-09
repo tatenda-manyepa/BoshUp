@@ -154,7 +154,7 @@ export async function addTimeOff(_prev: ActionResult | null, form: FormData): Pr
   });
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app/settings/hours");
-  return { ok: true, message: "Time off added. Onnie won't offer those days." };
+  return { ok: true, message: "Time off added. BoshUp! won't offer those days." };
 }
 
 export async function removeTimeOff(id: string): Promise<ActionResult> {

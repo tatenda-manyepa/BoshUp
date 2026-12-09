@@ -9,7 +9,7 @@ export function Disconnect() {
       className="btn-danger"
       disabled={pending}
       onClick={() => {
-        if (confirm("Disconnect WhatsApp? Onnie will stop replying to customers.")) start(async () => void (await disconnectWhatsApp()));
+        if (confirm("Disconnect WhatsApp? BoshUp! will stop replying to customers.")) start(async () => void (await disconnectWhatsApp()));
       }}
     >
       Disconnect

@@ -31,7 +31,7 @@ type WaMessage = {
   image?: { caption?: string };
 };
 
-/** Readable text for any message type. Photos etc. are noted so Onnie can respond sensibly. */
+/** Readable text for any message type. Photos etc. are noted so BoshUp! can respond sensibly. */
 export function messageText(m: WaMessage): string {
   switch (m.type) {
     case "text":

@@ -60,7 +60,7 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
     if (!pc) return { error: "That postcode doesn't look right. Use the full postcode, e.g. M1 1AE." };
     home = (await lookupPostcode(pc)) ?? { lat: NaN, lng: NaN, postcode: pc };
   }
-  if (s.mobile && !home) return { error: "Add your base postcode so Onnie knows which areas you cover." };
+  if (s.mobile && !home) return { error: "Add your base postcode so BoshUp! knows which areas you cover." };
 
   // The user is verified above; the secret key lets us create the business and
   // its starter data in one go (RLS would need the membership row first).

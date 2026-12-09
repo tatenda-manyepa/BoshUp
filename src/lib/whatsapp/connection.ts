@@ -18,6 +18,6 @@ export async function saveConnection(
     last_error: null,
     connected_at: new Date().toISOString(),
   });
-  if (error) throw new Error(error.code === "23505" ? "That number is already connected to another Onnie account." : error.message);
+  if (error) throw new Error(error.code === "23505" ? "That number is already connected to another BoshUp! account." : error.message);
   await db.from("whatsapp_secrets").upsert({ business_id: businessId, access_token: c.token, updated_at: new Date().toISOString() });
 }

@@ -27,7 +27,7 @@ const defaultCreate: CreateMessage = (params) => {
 };
 
 /**
- * Work out and store Onnie's reply to the latest customer message in a
+ * Work out and store BoshUp!'s reply to the latest customer message in a
  * conversation. Sending it (WhatsApp, test chat) is the caller's job.
  */
 export async function runAgent(
@@ -109,7 +109,7 @@ export async function runAgent(
   if (!reply) {
     reply = `Sorry, I'm having trouble with that. I've let ${ctx.business.owner_name || "the owner"} know and they'll reply personally.`;
     if (!toolCtx.actions.some((a) => a.startsWith("hand_over_to_owner"))) {
-      await runTool(toolCtx, "hand_over_to_owner", { reason: "stuck", summary: "Onnie couldn't finish this conversation." });
+      await runTool(toolCtx, "hand_over_to_owner", { reason: "stuck", summary: "BoshUp! couldn't finish this conversation." });
     }
   }
 

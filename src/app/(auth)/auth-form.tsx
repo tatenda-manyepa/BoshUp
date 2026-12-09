@@ -38,12 +38,13 @@ export function AuthForm({
       {state.message && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.message}</p>}
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? "One moment…" : isSignup ? "Start free trial" : "Log in"}
+        {!pending && <span aria-hidden="true">→</span>}
       </button>
       <p className="text-center text-sm text-muted">
         {isSignup ? (
-          <>Already have an account? <Link className="font-semibold text-brand-600" href="/login">Log in</Link></>
+          <>Already have an account? <Link className="link" href="/login">Log in</Link></>
         ) : (
-          <>New to Onnie? <Link className="font-semibold text-brand-600" href="/signup">Start your free trial</Link></>
+          <>New to BoshUp!? <Link className="link" href="/signup">Start your free trial</Link></>
         )}
       </p>
     </form>

@@ -150,7 +150,7 @@ export async function deliver(
   return { ok: true };
 }
 
-/** Let Onnie answer the latest customer message, and deliver the reply. */
+/** Let BoshUp! answer the latest customer message, and deliver the reply. */
 export async function respond(db: SupabaseClient, conversationId: string, options: Omit<Parameters<typeof runAgent>[1], "conversationId"> = {}) {
   const result = await runAgent(db, { conversationId, ...options });
   if (!result.reply) return result;

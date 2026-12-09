@@ -11,7 +11,7 @@ const TABS = [
 export default function SettingsLayout({ children }: LayoutProps<"/app/settings">) {
   return (
     <>
-      <PageHeader title="Settings" subtitle="What Onnie knows about your business." />
+      <PageHeader title="Settings" subtitle="What BoshUp! knows about your business." />
       <nav className="mb-6 flex flex-wrap gap-2" aria-label="Settings">
         {TABS.map((t) => (
           <Link key={t.href} href={t.href} className="btn-secondary px-3 py-1.5">{t.label}</Link>

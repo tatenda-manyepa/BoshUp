@@ -33,14 +33,14 @@ export default async function InboxPage() {
   return (
     <>
       <AutoRefresh />
-      <PageHeader title="Inbox" subtitle="Every WhatsApp chat Onnie has handled. Jump in any time." />
+      <PageHeader title="Inbox" subtitle="Every WhatsApp chat BoshUp! has handled. Jump in any time." />
       {data?.length ? (
         <div className="card divide-y divide-line p-0">
           {data.map((c) => {
             const last = c.messages[0];
             return (
               <Link key={c.id} href={`/app/inbox/${c.id}`} className="flex items-center gap-4 px-5 py-4 hover:bg-canvas">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-700 font-display text-sm font-bold text-sun-500">
                   {initials(c.customers?.name)}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -51,7 +51,7 @@ export default async function InboxPage() {
                   </span>
                   {last && (
                     <span className="block truncate text-sm text-muted">
-                      {last.author === "agent" ? "Onnie: " : last.author === "owner" ? "You: " : ""}
+                      {last.author === "agent" ? "BoshUp!: " : last.author === "owner" ? "You: " : ""}
                       {last.body}
                     </span>
                   )}
@@ -63,7 +63,7 @@ export default async function InboxPage() {
         </div>
       ) : (
         <Empty title="No chats yet">
-          When a customer messages your WhatsApp, Onnie replies and the chat appears here. Meanwhile, <Link className="font-semibold text-brand-600" href="/app/try">try Onnie yourself</Link>.
+          When a customer messages your WhatsApp, BoshUp! replies and the chat appears here. Meanwhile, <Link className="link" href="/app/try">try BoshUp! yourself</Link>.
         </Empty>
       )}
     </>

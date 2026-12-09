@@ -1,5 +1,5 @@
 export type BookingMode = "approve" | "auto";
-export type Plan = "trial" | "onnie" | "pro" | "growth" | "cancelled";
+export type Plan = "trial" | "starter" | "pro" | "growth" | "cancelled";
 
 export type Business = {
   id: string;

@@ -19,7 +19,7 @@ export default async function HoursPage() {
     <div className="space-y-6">
       <div>
         <h2 className="h2 mb-1">Working hours</h2>
-        <p className="mb-3 text-sm text-muted">Onnie only offers times inside these hours. Add a second shift for evenings, e.g. after your day job.</p>
+        <p className="mb-3 text-sm text-muted">BoshUp! only offers times inside these hours. Add a second shift for evenings, e.g. after your day job.</p>
         <HoursEditor initial={(hours ?? []).map((h) => ({ weekday: h.weekday, start: h.start_time, end: h.end_time }))} />
       </div>
       <div>

@@ -3,7 +3,7 @@ import type { Message } from "@/lib/types";
 
 /**
  * Turn stored chat messages into Claude's user/assistant turns.
- * Customer messages are "user"; Onnie's and the owner's replies are "assistant".
+ * Customer messages are "user"; BoshUp!'s and the owner's replies are "assistant".
  * Consecutive messages from the same side are merged, and the history must
  * start with the customer. Returns null when the last word isn't the
  * customer's (nothing to answer).

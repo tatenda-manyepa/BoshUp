@@ -8,8 +8,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
   return (
     <>
-      <h1 className="h2 mb-1">Welcome back</h1>
-      <p className="mb-5 text-sm text-muted">Log in to see what Onnie has booked.</p>
+      <h1 className="h1 mb-1 text-2xl">Welcome back</h1>
+      <p className="mb-5 text-sm text-muted">Log in to see what BoshUp! has booked.</p>
       <AuthForm mode="login" action={signIn} next={typeof next === "string" ? next : undefined} />
     </>
   );

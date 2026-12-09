@@ -19,7 +19,7 @@ function ServiceFields({ s }: { s?: Service }) {
       <label className="text-sm sm:col-span-2">Price note (optional)<input name="price_note" defaultValue={s?.price_note ?? ""} className="input mt-1" placeholder="e.g. plus parts, per hour" /></label>
       <label className="text-sm sm:col-span-2">Description (optional)<input name="description" defaultValue={s?.description ?? ""} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">
-        Questions Onnie asks before booking (one per line)
+        Questions BoshUp! asks before booking (one per line)
         <textarea name="questions" rows={3} defaultValue={s?.questions.join("\n")} className="input mt-1" />
       </label>
     </div>

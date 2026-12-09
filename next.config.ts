@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Onnie is a signed-in dashboard where almost every page reads the session,
+// BoshUp! is a signed-in dashboard where almost every page reads the session,
 // so we use standard dynamic rendering rather than Cache Components.
 const nextConfig: NextConfig = {
   turbopack: {

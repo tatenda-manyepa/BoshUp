@@ -45,10 +45,10 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
               <p key={m.id} className="text-center text-xs text-red-700">{m.body}</p>
             ) : (
               <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? (m.author === "owner" ? "bg-ink text-white" : "bg-brand-600 text-white") : "bg-canvas"}`}>
+                <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? (m.author === "owner" ? "bg-sun-500 text-ink" : "bg-brand-700 text-white") : "bg-canvas"}`}>
                   <p className="whitespace-pre-wrap">{m.body}</p>
                   <p className={`mt-1 text-[11px] ${m.direction === "out" ? "text-white/70" : "text-muted"}`}>
-                    {m.author === "agent" ? "Onnie · " : m.author === "owner" ? "You · " : ""}
+                    {m.author === "agent" ? "BoshUp! · " : m.author === "owner" ? "You · " : ""}
                     {fmtTime(m.created_at, tz)}
                   </p>
                 </div>

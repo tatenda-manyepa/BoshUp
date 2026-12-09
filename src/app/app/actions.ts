@@ -110,7 +110,7 @@ async function loadOwnConversation(id: string) {
   return { supabase, business, conversation };
 }
 
-/** The owner writes to the customer. Onnie steps back in that chat until resumed. */
+/** The owner writes to the customer. BoshUp! steps back in that chat until resumed. */
 export async function sendOwnerMessage(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const id = String(form.get("conversationId"));
   const body = String(form.get("body") ?? "").trim();
@@ -143,9 +143,9 @@ export async function resolveHandover(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-// ---- Try Onnie (test chat) ---------------------------------------------------
+// ---- Try BoshUp! (test chat) ---------------------------------------------------
 
-/** Send a message as a pretend customer and get Onnie's real reply. Bookings are marked as tests. */
+/** Send a message as a pretend customer and get BoshUp!'s real reply. Bookings are marked as tests. */
 export async function sendTestMessage(sessionId: string, body: string): Promise<ActionResult> {
   const { business } = await requireBusiness();
   const text = body.trim();
@@ -164,7 +164,7 @@ export async function sendTestMessage(sessionId: string, body: string): Promise<
     await respond(db, stored.conversation.id);
   } catch (err) {
     console.error("Test chat failed", err);
-    return { ok: false, error: "Onnie couldn't reply. Check ANTHROPIC_API_KEY is set." };
+    return { ok: false, error: "BoshUp! couldn't reply. Check ANTHROPIC_API_KEY is set." };
   }
   revalidatePath("/app/try");
   return { ok: true };

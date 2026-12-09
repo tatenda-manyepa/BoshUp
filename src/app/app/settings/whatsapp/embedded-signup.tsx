@@ -105,11 +105,11 @@ export function EmbeddedSignup({ appId, configId, graphVersion }: { appId: strin
     <div className="space-y-3">
       <Script src="https://connect.facebook.net/en_US/sdk.js" strategy="afterInteractive" crossOrigin="anonymous" />
       <div className="grid gap-3 sm:grid-cols-2">
-        <button className="rounded-xl border border-brand-500 bg-brand-50 p-4 text-left disabled:opacity-50" disabled={!ready || busy} onClick={() => launch(true)}>
+        <button className="choice choice-on p-4 disabled:opacity-50" disabled={!ready || busy} onClick={() => launch(true)}>
           <span className="font-semibold">Keep my WhatsApp Business app</span>
           <span className="block text-sm text-muted">Use your current business number. You can still reply from the app on your phone.</span>
         </button>
-        <button className="rounded-xl border border-line p-4 text-left disabled:opacity-50" disabled={!ready || busy} onClick={() => launch(false)}>
+        <button className="choice p-4 disabled:opacity-50" disabled={!ready || busy} onClick={() => launch(false)}>
           <span className="font-semibold">Use a new number</span>
           <span className="block text-sm text-muted">A number not on WhatsApp yet, e.g. a new SIM or landline.</span>
         </button>

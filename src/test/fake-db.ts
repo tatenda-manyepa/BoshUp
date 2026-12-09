@@ -1,6 +1,6 @@
 /**
  * A tiny in-memory stand-in for the Supabase query builder, covering only the
- * calls Onnie's server code makes. Used to test the agent and webhook flow
+ * calls BoshUp!'s server code makes. Used to test the agent and webhook flow
  * without a database. Real constraints (RLS, overlap) are tested in SQL.
  */
 import { randomUUID } from "node:crypto";
@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Filter = (r: Row) => boolean;
 
 const DEFAULTS: Record<string, () => Row> = {
-  businesses: () => ({ timezone: "Europe/London", plan: "trial", agent_enabled: true, agent_name: "Onnie", first_booking_at: null, created_at: new Date().toISOString() }),
+  businesses: () => ({ timezone: "Europe/London", plan: "trial", agent_enabled: true, agent_name: "BoshUp!", first_booking_at: null, created_at: new Date().toISOString() }),
   conversations: () => ({ agent_paused: false, status: "open", last_message_at: new Date().toISOString(), created_at: new Date().toISOString() }),
   messages: () => ({ meta: {}, wa_message_id: null }),
   customers: () => ({ name: null, phone: null, postcode: null, address: null, lat: null, lng: null, notes: null, created_at: new Date().toISOString() }),
