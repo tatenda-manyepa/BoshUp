@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
  * The product site's three hero clips, played one after another behind the
  * login and sign-up headline. Each clip starts fading into the next a little
  * before it ends, so there is never a jump or a pause when it loops.
- * Phones and anyone who prefers reduced motion get the still image only.
+ * Anyone who prefers reduced motion gets the still image only.
  */
 const CLIPS = [
   { src: "/videos/hero-1b.mp4", poster: "/videos/hero-1b.jpg", focus: "74% 20%" },
@@ -19,18 +19,13 @@ export function HeroVideos() {
   const [active, setActive] = useState(0);
   const [play, setPlay] = useState(false);
 
-  // Only play on screens where the panel shows, and only when motion is welcome.
+  // Only play when motion is welcome.
   useEffect(() => {
-    const wide = window.matchMedia("(min-width: 768px)");
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setPlay(wide.matches && !calm.matches);
+    const update = () => setPlay(!calm.matches);
     update();
-    wide.addEventListener("change", update);
     calm.addEventListener("change", update);
-    return () => {
-      wide.removeEventListener("change", update);
-      calm.removeEventListener("change", update);
-    };
+    return () => calm.removeEventListener("change", update);
   }, []);
 
   // Start the active clip from the beginning, and warm up the next one.
