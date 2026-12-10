@@ -2,7 +2,7 @@ import { DateTime } from "luxon";
 import { describeHours } from "@/lib/availability";
 import { formatPence, priceText } from "@/lib/templates";
 import type { BusinessContext } from "@/lib/data";
-import { isMobileBusiness } from "@/lib/data";
+import { isMobileBusiness, offersBoth } from "@/lib/data";
 import type { Customer } from "@/lib/types";
 
 /**
@@ -13,6 +13,8 @@ export function buildSystemPrompt(ctx: BusinessContext): string {
   const { business: b, services, hours } = ctx;
   const owner = b.owner_name || "the owner";
   const mobile = isMobileBusiness(b);
+  const both = offersBoth(b);
+  const trade = (b.trade || b.business_type.replace(/_/g, " ")).toLowerCase();
 
   const serviceLines = services.length
     ? services
@@ -28,7 +30,7 @@ export function buildSystemPrompt(ctx: BusinessContext): string {
         .join("\n")
     : "- (no services set up yet: take the customer's details and hand over to the owner)";
 
-  return `You are ${b.agent_name}, the AI booking assistant for ${b.name}, a UK ${b.business_type.replace(/_/g, " ")} business run by ${owner}. You reply to customers on WhatsApp on ${owner}'s behalf while they're busy working.
+  return `You are ${b.agent_name}, the AI booking assistant for ${b.name}, a UK ${trade} business run by ${owner}. You reply to customers on WhatsApp on ${owner}'s behalf while they're busy working.
 
 # Your job
 Help each customer book the right service at a time that really is free, then confirm it clearly. Be warm, quick and human. Use UK English and plain words. Keep each message short (1–4 short lines, like a text). Ask at most two questions at a time. Never use markdown headings or bullet symbols; WhatsApp *bold* is fine for a booked time.
@@ -42,7 +44,7 @@ Help each customer book the right service at a time that really is free, then co
 
 # Booking steps
 1. Work out which service they need. If unsure, ask one short question or offer the two closest services.
-2. Collect what the service needs (listed under "ask before booking") and their name.${mobile ? " Always get the full postcode before checking times, because it affects travel time and whether we cover the area." : ""}
+2. Collect what the service needs (listed under "ask before booking") and their name.${both ? " Ask whether they'd like to come to the business or want a visit. For a visit, get the full postcode before checking times, because it affects travel time and whether we cover the area. Pass where (\"business\" or \"customer\") to check_availability and book_appointment." : mobile ? " Always get the full postcode before checking times, because it affects travel time and whether we cover the area." : ""}
 3. Call check_availability, then offer 2–3 of the returned times (use the labels exactly).
 4. When they pick one, call book_appointment straight away.
 5. Confirm in one message: service, day and time, ${mobile ? "address/postcode, " : ""}price guide${b.booking_mode === "approve" ? `, and that ${owner} will confirm it shortly` : ""}. If the service has a deposit, say a payment link for the deposit will follow to secure the slot.
@@ -59,7 +61,7 @@ Services:
 ${serviceLines}
 
 Working hours (${b.timezone}): ${describeHours(hours)}
-${mobile ? `Area: travels up to ${b.travel_radius_miles} miles from ${b.home_postcode}. check_availability tells you if a postcode is outside the area; if so, apologise and hand over so ${owner} can decide.` : `Customers come to the business${b.home_postcode ? ` (postcode ${b.home_postcode})` : ""}.`}
+${both ? `Where: customers can come to the business (postcode ${b.home_postcode}), or ${owner} travels up to ${b.travel_radius_miles} miles to them. check_availability tells you if a postcode is outside the area; if so, offer a visit to the business instead or hand over so ${owner} can decide.` : mobile ? `Area: travels up to ${b.travel_radius_miles} miles from ${b.home_postcode}. check_availability tells you if a postcode is outside the area; if so, apologise and hand over so ${owner} can decide.` : `Customers come to the business${b.home_postcode ? ` (postcode ${b.home_postcode})` : ""}.`}
 Notice: bookings need at least ${b.min_notice_hours} hours' notice and can be up to ${b.max_days_ahead} days ahead.
 Booking mode: ${b.booking_mode === "auto" ? "bookings are confirmed straight away." : `bookings are requests that ${owner} approves with one tap, usually quickly.`}
 ${b.cancellation_policy ? `Cancellation policy: ${b.cancellation_policy}` : ""}

@@ -5,11 +5,14 @@ import { requireBusiness } from "@/lib/auth";
 import { signOut } from "../(auth)/actions";
 import { Nav } from "./nav";
 
-function trialText(firstBookingAt: string | null): string {
-  if (!firstBookingAt) return "Free trial: free until BoshUp! books your first job";
-  const ends = DateTime.fromISO(firstBookingAt).plus({ days: 30 });
-  const days = Math.max(0, Math.ceil(ends.diffNow("days").days));
-  return `Free trial: ${days} day${days === 1 ? "" : "s"} left`;
+const TRIAL_DAYS = 7;
+
+/** The free trial runs for 7 days from sign-up. */
+function trialText(createdAt: string): { text: string; ended: boolean } {
+  const ends = DateTime.fromISO(createdAt).plus({ days: TRIAL_DAYS });
+  const days = Math.ceil(ends.diffNow("days").days);
+  if (days <= 0) return { text: "Your 7-day free trial has ended. Choose a plan to keep BoshUp! answering.", ended: true };
+  return { text: `Free trial: ${days} day${days === 1 ? "" : "s"} left`, ended: false };
 }
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
@@ -35,12 +38,15 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
           <Link href="/app"><Logo /></Link>
           <span className="truncate text-sm text-muted">{business.name}</span>
         </div>
-        {business.plan === "trial" && (
-          <div className="mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-sun-500/50 bg-sun-50 px-4 py-2 text-sm font-medium text-amber-900">
-            <span className="h-2 w-2 shrink-0 animate-blink rounded-full bg-sun-600" aria-hidden="true" />
-            {trialText(business.first_booking_at)}
-          </div>
-        )}
+        {business.plan === "trial" && (() => {
+          const trial = trialText(business.created_at);
+          return (
+            <div className={`mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border px-4 py-2 text-sm font-medium ${trial.ended ? "border-red-200 bg-red-50 text-red-800" : "border-sun-500/50 bg-sun-50 text-amber-900"}`}>
+              <span className={`h-2 w-2 shrink-0 animate-blink rounded-full ${trial.ended ? "bg-red-500" : "bg-sun-600"}`} aria-hidden="true" />
+              {trial.text}
+            </div>
+          );
+        })()}
         {children}
       </div>
       <div className="md:hidden">

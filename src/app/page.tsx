@@ -33,7 +33,7 @@ export default function Home() {
               Log in
             </Link>
           </div>
-          <p className="mt-4 text-sm text-white/55">No card. Free until BoshUp! books your first job, then 30 more days.</p>
+          <p className="mt-4 text-sm text-white/55">Free for 7 days. No card needed.</p>
         </div>
         <div className="relative mx-auto w-full max-w-sm animate-rise overflow-hidden rounded-[2rem] border-8 border-navy-900 bg-[#ece5dd] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)] [animation-delay:150ms]" aria-hidden="true">
           <div className="flex items-center gap-3 bg-[#075e54] px-4 py-3">

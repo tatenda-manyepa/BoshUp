@@ -185,6 +185,39 @@ export const TEMPLATES: BusinessTemplate[] = [
     ],
   },
   {
+    id: "trade_general",
+    label: "Other trade",
+    group: "Trades",
+    mobile: true,
+    hours: { weekdays, start: "08:00", end: "17:00" },
+    services: [
+      { name: "Quote visit", duration_minutes: 45, price_from_pence: 0, price_note: "free quote", questions: ["What work is needed", "A photo if possible", "Rough timescale", "Full postcode"] },
+      { name: "Call-out / small job", duration_minutes: 60, price_note: "price on inspection", questions: ["What needs doing", "A photo if possible", "Full postcode"] },
+    ],
+  },
+  {
+    id: "home_service",
+    label: "Other home service",
+    group: "Home & garden",
+    mobile: true,
+    hours: { weekdays: sixDays, start: "08:00", end: "18:00" },
+    services: [
+      { name: "Standard visit", duration_minutes: 60, price_note: "price on request", questions: ["What you need doing", "Size of the job or property", "Full postcode"] },
+      { name: "Quote visit", duration_minutes: 30, price_from_pence: 0, price_note: "free quote", questions: ["What you need doing", "Full postcode"] },
+    ],
+  },
+  {
+    id: "appointment_general",
+    label: "Other appointments",
+    group: "Health & fitness",
+    mobile: false,
+    hours: { weekdays: sixDays, start: "09:00", end: "18:00" },
+    services: [
+      { name: "Consultation", duration_minutes: 30, price_note: "price on request", questions: ["What you'd like help with", "Anything we should know beforehand"] },
+      { name: "Standard appointment", duration_minutes: 60, price_note: "price on request", questions: ["What you'd like booked"] },
+    ],
+  },
+  {
     id: "other",
     label: "Something else",
     group: "Other",

@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
 import { checkSlot, findSlots, slotLabel, type AvailabilityInput } from "@/lib/availability";
-import { isMobileBusiness, loadBusy, type BusinessContext } from "@/lib/data";
+import { isMobileBusiness, loadBusy, offersBoth, type BusinessContext } from "@/lib/data";
 import { distanceKm, kmToMiles, lookupPostcode, normalisePostcode, type LatLng } from "@/lib/geo";
 import { formatPence, priceText } from "@/lib/templates";
 import type { Conversation, Customer } from "@/lib/types";
@@ -19,6 +19,12 @@ export type ToolContext = {
   actions: string[];
 };
 
+const WHERE = {
+  type: "string",
+  enum: ["customer", "business"],
+  description: "Only for businesses that offer both: \"business\" if the customer is coming to the business, \"customer\" if the business goes to them.",
+};
+
 export const TOOLS: Anthropic.Tool[] = [
   {
     name: "check_availability",
@@ -29,6 +35,7 @@ export const TOOLS: Anthropic.Tool[] = [
       properties: {
         service_id: { type: "string", description: "id of the service from the services list" },
         postcode: { type: "string", description: "Customer's full UK postcode, if known" },
+        where: WHERE,
         date_from: { type: "string", description: "Earliest day wanted, YYYY-MM-DD (optional)" },
         date_to: { type: "string", description: "Latest day wanted, YYYY-MM-DD (optional)" },
         part_of_day: { type: "string", enum: ["any", "morning", "afternoon", "evening"], description: "Preferred part of day (optional)" },
@@ -47,6 +54,7 @@ export const TOOLS: Anthropic.Tool[] = [
         start: { type: "string", description: "ISO start time exactly as returned by check_availability" },
         customer_name: { type: "string" },
         postcode: { type: "string" },
+        where: WHERE,
         address: { type: "string", description: "First line of address, if given" },
         job_details: { type: "string", description: "Short summary of the job and the answers to the service's questions" },
       },
@@ -61,6 +69,7 @@ export const TOOLS: Anthropic.Tool[] = [
       properties: {
         name: { type: "string" },
         postcode: { type: "string" },
+        where: WHERE,
         address: { type: "string" },
         notes: { type: "string" },
       },
@@ -114,10 +123,17 @@ function availabilityInput(t: ToolContext, durationMinutes: number, busy: Availa
   };
 }
 
-async function resolveLocation(t: ToolContext, postcodeInput?: string): Promise<
-  { ok: true; location: LatLng | null; postcode: string | null } | { ok: false; error: Json }
+async function resolveLocation(t: ToolContext, postcodeInput?: string, where?: unknown): Promise<
+  { ok: true; location: LatLng | null; postcode: string | null; atBusiness?: boolean } | { ok: false; error: Json }
 > {
   const b = t.ctx.business;
+  // A customer visiting the business: the job is at the base, whatever their own postcode.
+  if (offersBoth(b) && where === "business") {
+    return { ok: true, location: { lat: b.home_lat!, lng: b.home_lng! }, postcode: b.home_postcode, atBusiness: true };
+  }
+  if (offersBoth(b) && where !== "customer") {
+    return { ok: false, error: { ok: false, reason: "need_where", message: "Ask whether they're coming to the business or want a visit, then pass where." } };
+  }
   const raw = postcodeInput || t.customer.postcode || "";
   if (!raw) {
     if (isMobileBusiness(b)) return { ok: false, error: { ok: false, reason: "need_postcode", message: "Ask for the customer's full postcode first." } };
@@ -145,11 +161,11 @@ async function resolveLocation(t: ToolContext, postcodeInput?: string): Promise<
 async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
   const service = t.ctx.services.find((s) => s.id === input.service_id);
   if (!service) return { ok: false, reason: "unknown_service", message: "Use a service id from the services list." };
-  const loc = await resolveLocation(t, input.postcode as string | undefined);
+  const loc = await resolveLocation(t, input.postcode as string | undefined, input.where);
   if (!loc.ok) return loc.error;
 
   // Remember the postcode so booking (and next time) doesn't need it again.
-  if (loc.postcode && loc.postcode !== t.customer.postcode) {
+  if (!loc.atBusiness && loc.postcode && loc.postcode !== t.customer.postcode) {
     const update = { postcode: loc.postcode, ...(loc.location ?? {}) };
     await t.db.from("customers").update(update).eq("id", t.customer.id);
     Object.assign(t.customer, update);
@@ -191,7 +207,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
   const b = t.ctx.business;
   const service = t.ctx.services.find((s) => s.id === input.service_id);
   if (!service) return { ok: false, reason: "unknown_service" };
-  const loc = await resolveLocation(t, input.postcode as string | undefined);
+  const loc = await resolveLocation(t, input.postcode as string | undefined, input.where);
   if (!loc.ok) return loc.error;
 
   const start = new Date(String(input.start));
@@ -214,7 +230,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
       source: t.conversation.channel === "test" ? "test" : t.conversation.channel,
       created_by: "agent",
       postcode: loc.postcode,
-      address: (input.address as string) || t.customer.address,
+      address: loc.atBusiness ? `At ${b.name}` : (input.address as string) || t.customer.address,
       lat: loc.location?.lat ?? null,
       lng: loc.location?.lng ?? null,
       job_details: String(input.job_details ?? ""),
@@ -229,13 +245,15 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
   }
 
   const customerUpdate: Json = { name };
-  if (loc.postcode) customerUpdate.postcode = loc.postcode;
-  if (input.address) customerUpdate.address = input.address;
-  if (loc.location) Object.assign(customerUpdate, loc.location);
+  if (!loc.atBusiness) {
+    if (loc.postcode) customerUpdate.postcode = loc.postcode;
+    if (input.address) customerUpdate.address = input.address;
+    if (loc.location) Object.assign(customerUpdate, loc.location);
+  }
   await t.db.from("customers").update(customerUpdate).eq("id", t.customer.id);
   Object.assign(t.customer, customerUpdate);
 
-  // The trial clock starts at the first real booking.
+  // Record when the first real booking happened (useful for reporting).
   if (!b.first_booking_at && t.conversation.channel !== "test") {
     await t.db.from("businesses").update({ first_booking_at: new Date().toISOString() }).eq("id", b.id).is("first_booking_at", null);
   }

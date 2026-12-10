@@ -9,11 +9,13 @@ const Time = z.string().regex(/^\d{2}:\d{2}$/);
 
 const Setup = z.object({
   businessType: z.string().min(1),
+  trade: z.string().trim().min(2, "Tell us what you do.").max(60),
+  tradeIsNew: z.boolean().default(false),
+  workMode: z.enum(["mobile", "premises", "both"]),
   businessName: z.string().trim().min(2, "Add your business name.").max(80),
   ownerName: z.string().trim().min(1, "Add your first name.").max(60),
   ownerMobile: z.string().trim().max(20).optional().default(""),
   postcode: z.string().trim().max(10).optional().default(""),
-  mobile: z.boolean(),
   travelRadiusMiles: z.number().int().min(1).max(100),
   bookingMode: z.enum(["approve", "auto"]),
   services: z
@@ -60,7 +62,8 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
     if (!pc) return { error: "That postcode doesn't look right. Use the full postcode, e.g. M1 1AE." };
     home = (await lookupPostcode(pc)) ?? { lat: NaN, lng: NaN, postcode: pc };
   }
-  if (s.mobile && !home) return { error: "Add your base postcode so BoshUp! knows which areas you cover." };
+  const mobile = s.workMode !== "premises";
+  if (mobile && !home) return { error: "Add your base postcode so BoshUp! knows which areas you cover." };
 
   // The user is verified above; the secret key lets us create the business and
   // its starter data in one go (RLS would need the membership row first).
@@ -74,12 +77,14 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
       owner_id: userId,
       name: s.businessName,
       business_type: s.businessType,
+      trade: s.trade,
+      work_mode: s.workMode,
       owner_name: s.ownerName,
       owner_mobile: ownerMobile,
       home_postcode: home?.postcode ?? null,
       home_lat: home && !Number.isNaN(home.lat) ? home.lat : null,
       home_lng: home && !Number.isNaN(home.lng) ? home.lng : null,
-      travel_radius_miles: s.mobile ? s.travelRadiusMiles : 0,
+      travel_radius_miles: mobile ? s.travelRadiusMiles : 0,
       booking_mode: s.bookingMode,
       onboarding_complete: true,
     })
@@ -105,6 +110,12 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
     ),
   ]);
   if (svc.error || hrs.error) return { error: `Saved your business but not everything else: ${svc.error?.message ?? hrs.error?.message}` };
+
+  // A trade we don't list yet: count it so it can be approved for everyone.
+  if (s.tradeIsNew) {
+    const { error: tradeError } = await db.rpc("record_trade_suggestion", { p_name: s.trade, p_business: business.id });
+    if (tradeError) console.error("record_trade_suggestion failed", tradeError.message);
+  }
 
   redirect("/app?welcome=1");
 }

@@ -18,11 +18,23 @@ export default async function GeneralSettings() {
           <input name="owner_mobile" defaultValue={b.owner_mobile ?? ""} className="input mt-1" inputMode="tel" />
         </label>
         <label className="text-sm">
+          What you do
+          <input name="trade" defaultValue={b.trade ?? ""} className="input mt-1" placeholder="e.g. Tiler" />
+        </label>
+        <label className="text-sm">
+          Where you work
+          <select name="work_mode" defaultValue={b.work_mode ?? (b.travel_radius_miles > 0 ? "mobile" : "premises")} className="input mt-1">
+            <option value="mobile">I go to customers</option>
+            <option value="premises">Customers come to me</option>
+            <option value="both">Both (BoshUp! asks each customer)</option>
+          </select>
+        </label>
+        <label className="text-sm">
           Base postcode
           <input name="home_postcode" defaultValue={b.home_postcode ?? ""} className="input mt-1 uppercase" />
         </label>
         <label className="text-sm">
-          Travel radius (miles, 0 if customers come to you)
+          How far you&apos;ll travel (miles)
           <input name="travel_radius_miles" type="number" min={0} max={200} defaultValue={b.travel_radius_miles} className="input mt-1" />
         </label>
       </section>

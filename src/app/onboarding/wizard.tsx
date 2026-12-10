@@ -1,6 +1,8 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
-import { TEMPLATES, formatPence, getTemplate, type BusinessTemplate } from "@/lib/templates";
+import { useState, useTransition } from "react";
+import { formatPence, getTemplate, type BusinessTemplate } from "@/lib/templates";
+import type { Trade } from "@/lib/trades";
+import { TradePicker } from "./trade-picker";
 import { completeSetup, type SetupInput } from "./actions";
 
 type ServiceDraft = SetupInput["services"][number];
@@ -8,6 +10,21 @@ type DayDraft = { weekday: number; on: boolean; start: string; end: string };
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const STEPS = ["Your business", "About you", "Services", "Hours", "Booking style"];
+
+type WorkMode = "mobile" | "premises" | "both";
+const WORK_MODES: { id: WorkMode; label: string; hint: string }[] = [
+  { id: "mobile", label: "I go to customers", hint: "BoshUp! allows travel time" },
+  { id: "premises", label: "Customers come to me", hint: "Salon, studio, shop" },
+  { id: "both", label: "Both", hint: "BoshUp! asks each customer which" },
+];
+
+/** For a trade we don't list yet: which starter setup suits it best. */
+const CUSTOM_KINDS = [
+  { template: "trade_general", label: "A trade", hint: "Quotes, call-outs, jobs at people's homes" },
+  { template: "home_service", label: "A home or local service", hint: "Visits, cleaning, collections, events" },
+  { template: "nails_beauty", label: "Hair or beauty", hint: "Treatments and appointments" },
+  { template: "appointment_general", label: "Health, fitness or lessons", hint: "Sessions, classes, consultations" },
+];
 
 function servicesFrom(t: BusinessTemplate): ServiceDraft[] {
   return t.services.map((s) => ({
@@ -29,14 +46,18 @@ function hoursFrom(t: BusinessTemplate): DayDraft[] {
   }));
 }
 
-export function Wizard({ defaultName }: { defaultName: string }) {
+export function Wizard({ defaultName, extraTrades }: { defaultName: string; extraTrades: Trade[] }) {
   const [step, setStep] = useState(0);
   const [type, setType] = useState<BusinessTemplate | null>(null);
+  const [trade, setTrade] = useState("");
+  const [tradeIsNew, setTradeIsNew] = useState(false);
+  const [customTrade, setCustomTrade] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [ownerName, setOwnerName] = useState(defaultName);
   const [ownerMobile, setOwnerMobile] = useState("");
   const [postcode, setPostcode] = useState("");
-  const [mobile, setMobile] = useState(true);
+  const [workMode, setWorkMode] = useState<WorkMode>("mobile");
+  const mobile = workMode !== "premises";
   const [radius, setRadius] = useState(10);
   const [services, setServices] = useState<ServiceDraft[]>([]);
   const [days, setDays] = useState<DayDraft[]>([]);
@@ -44,16 +65,17 @@ export function Wizard({ defaultName }: { defaultName: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const groups = useMemo(() => {
-    const map = new Map<string, BusinessTemplate[]>();
-    for (const t of TEMPLATES) map.set(t.group, [...(map.get(t.group) ?? []), t]);
-    return [...map.entries()];
-  }, []);
+  function pickTrade(name: string, picked: Trade | null) {
+    if (picked) pickType(picked.template, picked.name, false);
+    else setCustomTrade(name);
+  }
 
-  function pickType(id: string) {
+  function pickType(id: string, tradeName: string, isNew: boolean) {
     const t = getTemplate(id);
     setType(t);
-    setMobile(t.mobile);
+    setTrade(tradeName);
+    setTradeIsNew(isNew);
+    setWorkMode(t.mobile ? "mobile" : "premises");
     setServices(servicesFrom(t));
     setDays(hoursFrom(t));
     setStep(1);
@@ -85,11 +107,13 @@ export function Wizard({ defaultName }: { defaultName: string }) {
     startTransition(async () => {
       const result = await completeSetup({
         businessType: type?.id ?? "other",
+        trade,
+        tradeIsNew,
+        workMode,
         businessName,
         ownerName,
         ownerMobile,
         postcode,
-        mobile,
         travelRadiusMiles: radius,
         bookingMode,
         services: services.filter((s) => s.name.trim()),
@@ -114,27 +138,27 @@ export function Wizard({ defaultName }: { defaultName: string }) {
 
       <div key={step} className="card animate-rise p-6 md:p-7">
         {step === 0 && (
-          <div>
+          <div className="min-h-[26rem]">
             <h2 className="h1 text-2xl">What kind of business are you?</h2>
-            <p className="mb-5 mt-1 text-sm text-muted">We&apos;ll fill in typical services and prices. You can change everything.</p>
-            <div className="space-y-5">
-              {groups.map(([group, list]) => (
-                <div key={group}>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{group}</p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {list.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => pickType(t.id)}
-                        className="choice font-medium"
-                      >
-                        {t.label}
+            <div className="mt-5">
+              {customTrade == null ? (
+                <TradePicker extra={extraTrades} onPick={pickTrade} />
+              ) : (
+                <div className="animate-rise">
+                  <p className="text-sm">
+                    <span className="font-semibold">&ldquo;{customTrade}&rdquo;</span> is new to us, thanks. We&apos;ll add it. Which is it most like, so we can set you up?
+                  </p>
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {CUSTOM_KINDS.map((k) => (
+                      <button key={k.template} type="button" onClick={() => pickType(k.template, customTrade, true)} className="choice">
+                        <span className="font-semibold">{k.label}</span>
+                        <span className="block text-muted">{k.hint}</span>
                       </button>
                     ))}
                   </div>
+                  <button type="button" onClick={() => setCustomTrade(null)} className="link mt-4 text-sm">Pick from the list instead</button>
                 </div>
-              ))}
+              )}
             </div>
           </div>
         )}
@@ -159,20 +183,18 @@ export function Wizard({ defaultName }: { defaultName: string }) {
             </div>
             <fieldset>
               <legend className="label">Where do you work?</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => setMobile(true)} className={`choice ${mobile ? "choice-on" : ""}`}>
-                  <span className="font-semibold">I go to customers</span>
-                  <span className="block text-muted">BoshUp! allows travel time</span>
-                </button>
-                <button type="button" onClick={() => setMobile(false)} className={`choice ${!mobile ? "choice-on" : ""}`}>
-                  <span className="font-semibold">Customers come to me</span>
-                  <span className="block text-muted">Salon, studio, shop</span>
-                </button>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {WORK_MODES.map((m) => (
+                  <button key={m.id} type="button" onClick={() => setWorkMode(m.id)} className={`choice ${workMode === m.id ? "choice-on" : ""}`}>
+                    <span className="font-semibold">{m.label}</span>
+                    <span className="block text-muted">{m.hint}</span>
+                  </button>
+                ))}
               </div>
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="label" htmlFor="pc">{mobile ? "Postcode you work from" : "Business postcode (optional)"}</label>
+                <label className="label" htmlFor="pc">{workMode === "both" ? "Your business postcode" : mobile ? "Postcode you work from" : "Business postcode (optional)"}</label>
                 <input id="pc" className="input uppercase" value={postcode} onChange={(e) => setPostcode(e.target.value)} placeholder="e.g. M1 1AE" />
               </div>
               {mobile && (
@@ -183,6 +205,7 @@ export function Wizard({ defaultName }: { defaultName: string }) {
                       <option key={m} value={m}>{m} miles</option>
                     ))}
                   </select>
+                  <p className="hint">BoshUp! tells customers further away that you don&apos;t cover them.</p>
                 </div>
               )}
             </div>

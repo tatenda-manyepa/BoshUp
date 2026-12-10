@@ -1,4 +1,5 @@
 export type BookingMode = "approve" | "auto";
+export type WorkMode = "mobile" | "premises" | "both";
 export type Plan = "trial" | "starter" | "pro" | "growth" | "cancelled";
 
 export type Business = {
@@ -6,6 +7,10 @@ export type Business = {
   owner_id: string;
   name: string;
   business_type: string;
+  /** What they do, in their words, e.g. "Tiler". Null for businesses set up before trades existed. */
+  trade?: string | null;
+  /** Older rows may not have it yet; treat missing as worked out from the travel radius. */
+  work_mode?: WorkMode;
   owner_name: string | null;
   owner_mobile: string | null;
   timezone: string;

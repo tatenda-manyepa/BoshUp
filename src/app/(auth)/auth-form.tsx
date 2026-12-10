@@ -34,7 +34,17 @@ export function AuthForm({
         />
         {isSignup && <p className="hint">At least 8 characters.</p>}
       </div>
-      {state.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
+      {state.error && (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+          {state.error}
+          {state.existing && (
+            <>
+              {" "}
+              <Link className="font-semibold underline underline-offset-2" href="/login">Log in instead</Link>
+            </>
+          )}
+        </p>
+      )}
       {state.message && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.message}</p>}
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? "One moment…" : isSignup ? "Start free trial" : "Log in"}

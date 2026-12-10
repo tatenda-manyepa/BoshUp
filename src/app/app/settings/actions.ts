@@ -15,6 +15,8 @@ const General = z.object({
   owner_name: z.string().trim().max(60).optional(),
   owner_mobile: z.string().trim().max(20).optional(),
   home_postcode: z.string().trim().max(10).optional(),
+  trade: z.string().trim().max(60).optional(),
+  work_mode: z.enum(["mobile", "premises", "both"]),
   travel_radius_miles: num(0, 200),
   buffer_minutes: num(0, 240),
   min_notice_hours: num(0, 336),
@@ -43,7 +45,9 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
     name: g.name,
     owner_name: g.owner_name || null,
     owner_mobile: mobile,
-    travel_radius_miles: g.travel_radius_miles,
+    trade: g.trade || null,
+    work_mode: g.work_mode,
+    travel_radius_miles: g.work_mode === "premises" ? 0 : g.travel_radius_miles,
     buffer_minutes: g.buffer_minutes,
     min_notice_hours: g.min_notice_hours,
     max_days_ahead: g.max_days_ahead,
@@ -61,8 +65,10 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
       Object.assign(update, { home_postcode: pc, home_lat: found?.lat ?? null, home_lng: found?.lng ?? null });
     }
   } else {
+    if (g.work_mode !== "premises") return { ok: false, error: "Add your base postcode so BoshUp! knows which areas you cover." };
     Object.assign(update, { home_postcode: null, home_lat: null, home_lng: null });
   }
+  if (g.work_mode !== "premises" && g.travel_radius_miles < 1) return { ok: false, error: "Set how far you'll travel (at least 1 mile)." };
   const { error } = await supabase.from("businesses").update(update).eq("id", business.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app", "layout");

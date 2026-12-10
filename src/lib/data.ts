@@ -61,6 +61,12 @@ export async function loadBusy(
   return busy;
 }
 
+/** Travels to customers (always, or as one option). Needs a base and a radius. */
 export function isMobileBusiness(b: Business): boolean {
-  return b.home_lat != null && b.home_lng != null && b.travel_radius_miles > 0;
+  return b.work_mode !== "premises" && b.home_lat != null && b.home_lng != null && b.travel_radius_miles > 0;
+}
+
+/** Offers both: customers can come to the business, or it goes to them. */
+export function offersBoth(b: Business): boolean {
+  return b.work_mode === "both" && isMobileBusiness(b);
 }
