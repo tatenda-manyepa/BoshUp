@@ -76,6 +76,10 @@ export default async function GeneralSettings() {
           <input type="checkbox" name="agent_enabled" defaultChecked={b.agent_enabled} />
           BoshUp! replies to customers (untick to pause BoshUp! everywhere)
         </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="reminders_enabled" defaultChecked={b.reminders_enabled ?? true} />
+          Remind customers the day before their booking
+        </label>
       </section>
     </ActionForm>
   );

@@ -1,0 +1,114 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { env } from "@/lib/env";
+import { e164ToWaId, sendTemplate, sendText } from "@/lib/whatsapp/api";
+import { inServiceWindow, recordOutbound } from "@/lib/conversations";
+import type { Conversation } from "@/lib/types";
+import { reminderParams, reminderText, isReminderDue, type ReminderBooking } from "./reminder-rules";
+
+type Row = ReminderBooking & {
+  id: string;
+  business_id: string;
+  customer_id: string | null;
+  conversation_id: string | null;
+  customers: { name: string | null; phone: string | null; wa_id: string | null } | null;
+  services: { name: string } | null;
+  businesses: { name: string; owner_name: string | null; timezone: string; reminders_enabled: boolean } | null;
+};
+
+export type ReminderRun = { checked: number; sent: number; skipped: number; failed: number };
+
+/**
+ * Send the day-before reminder for every confirmed booking that's due one.
+ * Called every 15 minutes by the Supabase scheduled job. Each booking is
+ * reminded at most once: reminder_status records what happened.
+ */
+export async function sendDueReminders(db: SupabaseClient, now = new Date()): Promise<ReminderRun> {
+  const run: ReminderRun = { checked: 0, sent: 0, skipped: 0, failed: 0 };
+  const until = new Date(now.getTime() + 25 * 3_600_000).toISOString();
+  const { data, error } = await db
+    .from("bookings")
+    .select(
+      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id), services(name), businesses(name, owner_name, timezone, reminders_enabled)",
+    )
+    .eq("status", "confirmed")
+    .neq("source", "test")
+    .is("reminder_status", null)
+    .gt("starts_at", now.toISOString())
+    .lte("starts_at", until)
+    .limit(200)
+    .returns<Row[]>();
+  if (error) throw new Error(`Loading reminders failed: ${error.message}`);
+
+  for (const b of data ?? []) {
+    run.checked++;
+    const biz = b.businesses;
+    if (!biz || !isReminderDue(b, biz.timezone, now)) continue;
+    const mark = (status: string) => db.from("bookings").update({ reminder_status: status, reminder_sent_at: new Date().toISOString() }).eq("id", b.id);
+    if (!biz.reminders_enabled) {
+      await mark("off");
+      run.skipped++;
+      continue;
+    }
+    const waId = b.customers?.wa_id || (b.customers?.phone ? e164ToWaId(b.customers.phone) : null);
+    if (!waId) {
+      await mark("no_number");
+      run.skipped++;
+      continue;
+    }
+    const [{ data: account }, { data: secret }] = await Promise.all([
+      db.from("whatsapp_accounts").select("phone_number_id, status").eq("business_id", b.business_id).maybeSingle(),
+      db.from("whatsapp_secrets").select("access_token").eq("business_id", b.business_id).maybeSingle(),
+    ]);
+    if (!account || account.status !== "connected" || !secret) {
+      await mark("not_connected");
+      run.skipped++;
+      continue;
+    }
+
+    const conversation = await findOrCreateConversation(db, b, waId);
+    const text = reminderText(b, biz);
+    try {
+      let messageId: string | null;
+      if (conversation && inServiceWindow(conversation, now)) {
+        messageId = await sendText(account.phone_number_id, secret.access_token, waId, text);
+      } else if (env.reminderTemplate()) {
+        messageId = await sendTemplate(account.phone_number_id, secret.access_token, waId, env.reminderTemplate(), env.reminderTemplateLang(), reminderParams(b, biz));
+      } else {
+        await mark("no_template");
+        run.skipped++;
+        continue;
+      }
+      if (conversation) await recordOutbound(db, conversation, "agent", text, { waMessageId: messageId, meta: { kind: "reminder", booking_id: b.id } });
+      await mark("sent");
+      run.sent++;
+    } catch (err) {
+      console.error("Reminder failed", b.id, err);
+      await mark("failed");
+      run.failed++;
+    }
+  }
+  return run;
+}
+
+/** The customer's WhatsApp chat, so the reminder (and any reply) shows in the Inbox. */
+async function findOrCreateConversation(db: SupabaseClient, b: Row, waId: string): Promise<Conversation | null> {
+  if (b.conversation_id) {
+    const { data } = await db.from("conversations").select("*").eq("id", b.conversation_id).maybeSingle<Conversation>();
+    if (data && data.channel === "whatsapp") return data;
+  }
+  const { data: found } = await db
+    .from("conversations")
+    .select("*")
+    .eq("business_id", b.business_id)
+    .eq("channel", "whatsapp")
+    .eq("external_id", waId)
+    .maybeSingle<Conversation>();
+  if (found) return found;
+  const { data: created } = await db
+    .from("conversations")
+    .insert({ business_id: b.business_id, customer_id: b.customer_id, channel: "whatsapp", external_id: waId })
+    .select("*")
+    .single<Conversation>();
+  return created ?? null;
+}

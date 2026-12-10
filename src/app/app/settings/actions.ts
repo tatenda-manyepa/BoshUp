@@ -24,6 +24,7 @@ const General = z.object({
   slot_step_minutes: z.coerce.number().refine((v) => [15, 30, 60].includes(v)),
   booking_mode: z.enum(["approve", "auto"]),
   agent_enabled: z.preprocess((v) => v === "on", z.boolean()),
+  reminders_enabled: z.preprocess((v) => v === "on", z.boolean()),
   faqs: z.string().max(4000).optional(),
   cancellation_policy: z.string().max(1000).optional(),
 });
@@ -54,6 +55,7 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
     slot_step_minutes: g.slot_step_minutes,
     booking_mode: g.booking_mode,
     agent_enabled: g.agent_enabled,
+    reminders_enabled: g.reminders_enabled,
     faqs: g.faqs || null,
     cancellation_policy: g.cancellation_policy || null,
   };

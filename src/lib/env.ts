@@ -17,5 +17,10 @@ export const env = {
   graphVersion: () => process.env.WHATSAPP_GRAPH_VERSION || "v24.0",
   registerPin: () => process.env.WHATSAPP_REGISTER_PIN || "",
   ownerTemplate: () => process.env.WHATSAPP_OWNER_TEMPLATE || "",
+  /** Shared secret the Supabase scheduled job sends to /api/cron/* routes. */
+  cronSecret: () => process.env.CRON_SECRET || "",
+  /** Approved utility template for appointment reminders, with 4 body variables. */
+  reminderTemplate: () => process.env.WHATSAPP_REMINDER_TEMPLATE || "",
+  reminderTemplateLang: () => process.env.WHATSAPP_REMINDER_TEMPLATE_LANG || "en_GB",
   ownerTemplateLang: () => process.env.WHATSAPP_OWNER_TEMPLATE_LANG || "en_GB",
 };

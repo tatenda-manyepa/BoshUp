@@ -28,6 +28,8 @@ export type Business = {
   faqs: string | null;
   cancellation_policy: string | null;
   plan: Plan;
+  /** Day-before reminders to customers. Missing on rows from before migration 0004. */
+  reminders_enabled?: boolean;
   first_booking_at: string | null;
   onboarding_complete: boolean;
   created_at: string;
