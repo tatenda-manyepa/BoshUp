@@ -72,6 +72,7 @@ function seed(overrides: Record<string, unknown> = {}) {
     cancellation_policy: null,
     plan: "trial",
     first_booking_at: null,
+    created_at: "2027-01-08T09:00:00Z", // 3 days into the 7-day trial at NOW
     ...overrides,
   });
   fake.table("services").push({
@@ -220,6 +221,13 @@ describe("BoshUp! agent", () => {
     await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-5", body: "Hello??" });
     const second = await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: scripted([]).create });
     expect(second.reply).toBeNull();
+  });
+
+  it("stays quiet once the 7-day trial has ended without a plan", async () => {
+    seed({ created_at: "2027-01-01T09:00:00Z" });
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-9", body: "Hi, are you free Friday?" });
+    const result = await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: scripted([]).create });
+    expect(result.reply).toBeNull();
   });
 
   it("drops its reply if the customer sent another message meanwhile", async () => {

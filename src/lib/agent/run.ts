@@ -3,6 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { loadBusinessContext } from "@/lib/data";
+import { canAnswerCustomers } from "@/lib/plans";
+import { claudeCanSee, MEDIA_BUCKET, storedMedia } from "@/lib/media";
 import type { Conversation, Customer, Message } from "@/lib/types";
 import { toClaudeMessages } from "./history";
 import { buildSystemPrompt, buildTurnContext } from "./prompt";
@@ -10,6 +12,9 @@ import { TOOLS, runTool, type ToolContext } from "./tools";
 
 const MAX_STEPS = 6;
 const HISTORY_LIMIT = 40;
+/** Only the latest few photos go to Claude, to keep replies quick and cheap. */
+const MAX_IMAGES = 3;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export type AgentResult = {
   reply: string | null;
@@ -45,7 +50,8 @@ export async function runAgent(
   if (convErr || !conversation) throw new Error(`Conversation not found: ${convErr?.message}`);
 
   const ctx = await loadBusinessContext(db, conversation.business_id);
-  if (!ctx.business.agent_enabled || conversation.agent_paused || ctx.business.plan === "cancelled") {
+  // Paused by the owner, or no plan (the 7-day trial ended or the plan was cancelled).
+  if (!ctx.business.agent_enabled || conversation.agent_paused || !canAnswerCustomers(ctx.business, now)) {
     return { reply: null, actions: [], superseded: false };
   }
 
@@ -54,13 +60,13 @@ export async function runAgent(
 
   const { data: rows } = await db
     .from("messages")
-    .select("id, direction, author, body, created_at")
+    .select("id, direction, author, body, meta, created_at")
     .eq("conversation_id", conversation.id)
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
   const history = ((rows ?? []) as Message[]).reverse();
   const lastInboundId = [...history].reverse().find((m) => m.direction === "in")?.id;
-  const messages = toClaudeMessages(history);
+  const messages = toClaudeMessages(history, await loadImages(db, history));
   if (!messages) return { reply: null, actions: [], superseded: false };
 
   const toolCtx: ToolContext = { db, ctx, conversation, customer, now, actions: [] };
@@ -125,4 +131,27 @@ export async function runAgent(
   const superseded = Boolean(latest && lastInboundId && latest.id !== lastInboundId);
 
   return { reply: superseded ? null : reply, actions: toolCtx.actions, superseded };
+}
+
+/** The customer's latest photos, ready for Claude to look at. Any that fail to load are skipped. */
+async function loadImages(db: SupabaseClient, history: Message[]): Promise<Map<string, Anthropic.ImageBlockParam>> {
+  const images = new Map<string, Anthropic.ImageBlockParam>();
+  const wanted = history
+    .filter((m) => m.direction === "in")
+    .map((m) => ({ id: m.id, media: storedMedia(m.meta) }))
+    .filter((m) => m.media?.kind === "image" && claudeCanSee(m.media.mime) && m.media.size <= MAX_IMAGE_BYTES)
+    .slice(-MAX_IMAGES);
+  await Promise.all(
+    wanted.map(async ({ id, media }) => {
+      try {
+        const { data, error } = await db.storage.from(MEDIA_BUCKET).download(media!.path);
+        if (error || !data) return;
+        const base64 = Buffer.from(await data.arrayBuffer()).toString("base64");
+        images.set(id, { type: "image", source: { type: "base64", media_type: media!.mime as "image/jpeg", data: base64 } });
+      } catch (err) {
+        console.error("Loading photo for Claude failed", id, err);
+      }
+    }),
+  );
+  return images;
 }

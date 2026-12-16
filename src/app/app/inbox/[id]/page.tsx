@@ -7,7 +7,9 @@ import { requireBusiness } from "@/lib/auth";
 import { inServiceWindow } from "@/lib/conversations";
 import { fmtDayTime, fmtTime } from "@/lib/format";
 import type { Conversation, Customer, Message } from "@/lib/types";
+import { storedMedia } from "@/lib/media";
 import { Composer } from "./composer";
+import { captionFrom, MediaBubble } from "./media";
 
 export const metadata: Metadata = { title: "Chat" };
 
@@ -40,21 +42,24 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
           <StatusChip status={conversation.status} />
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto">
-          {messages?.map((m) =>
-            m.author === "system" ? (
+          {messages?.map((m) => {
+            const media = storedMedia(m.meta);
+            const text = media ? captionFrom(m.body) : m.body;
+            return m.author === "system" ? (
               <p key={m.id} className="text-center text-xs text-red-700">{m.body}</p>
             ) : (
               <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? (m.author === "owner" ? "bg-sun-500 text-ink" : "bg-brand-700 text-white") : "bg-canvas"}`}>
-                  <p className="whitespace-pre-wrap">{m.body}</p>
+                  {media && <div className="mb-1"><MediaBubble media={media} /></div>}
+                  {text && <p className="whitespace-pre-wrap">{text}</p>}
                   <p className={`mt-1 text-[11px] ${m.direction === "out" ? "text-white/70" : "text-muted"}`}>
                     {m.author === "agent" ? "BoshUp! · " : m.author === "owner" ? "You · " : ""}
                     {fmtTime(m.created_at, tz)}
                   </p>
                 </div>
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
         <div className="mt-4 border-t border-line pt-4">
           <Composer conversationId={id} agentPaused={conversation.agent_paused} canSend={conversation.channel !== "whatsapp" || inServiceWindow(conversation)} />

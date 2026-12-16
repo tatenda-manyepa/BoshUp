@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { findTrade, type Trade } from "@/lib/trades";
 import { Wizard } from "./wizard";
@@ -25,7 +26,7 @@ export default async function OnboardingPage() {
         <Logo />
         <span className="chip bg-sun-50 py-1 text-amber-900 ring-1 ring-sun-500/50">About 5 minutes</span>
       </div>
-      <Wizard defaultName="" extraTrades={extraTrades} />
+      <Wizard defaultName="" extraTrades={extraTrades} mobileCode={env.mobileCodeAtSignup()} companyLookup={Boolean(env.companiesHouseKey())} />
     </main>
   );
 }

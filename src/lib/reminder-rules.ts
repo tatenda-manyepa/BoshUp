@@ -41,10 +41,15 @@ export function whenText(startsAt: string, timezone: string, now: Date): string 
   return `${date} at ${time}`;
 }
 
-export function reminderText(b: ReminderBooking, biz: Biz, now = new Date()): string {
-  const name = b.customers?.name?.split(" ")[0];
-  const service = b.services?.name?.toLowerCase() ?? "appointment";
-  return `Hi${name ? ` ${name}` : ""}, just a reminder of your ${service} with ${biz.name} ${whenText(b.starts_at, biz.timezone, now)}. Reply here if you need to change anything.`;
+/**
+ * Same words as the approved booking_reminder template, so the chat reads the
+ * same whichever way it was sent. The owner's own note (from Automations) is
+ * added only when free text is allowed, as templates can't carry it.
+ */
+export function reminderText(b: ReminderBooking, biz: Biz, now = new Date(), note?: string | null): string {
+  const [name, service, business, when] = reminderParams(b, biz, now);
+  const text = `Hi ${name}, just a reminder of your ${service} with ${business}. It's booked for ${when}. Reply here if you need to change anything.`;
+  return note?.trim() ? `${text}\n\n${note.trim()}` : text;
 }
 
 /** Body variables for the approved template: {{1}} name, {{2}} service, {{3}} business, {{4}} when. */

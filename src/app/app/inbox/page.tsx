@@ -4,6 +4,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { Empty, PageHeader, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { fmtRelative, initials } from "@/lib/format";
+import { InboxTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Inbox" };
 
@@ -34,6 +35,7 @@ export default async function InboxPage() {
     <>
       <AutoRefresh />
       <PageHeader title="Inbox" subtitle="Every WhatsApp chat BoshUp! has handled. Jump in any time." />
+      <InboxTabs active="chats" />
       {data?.length ? (
         <div className="card divide-y divide-line p-0">
           {data.map((c) => {
@@ -52,7 +54,7 @@ export default async function InboxPage() {
                   {last && (
                     <span className="block truncate text-sm text-muted">
                       {last.author === "agent" ? "BoshUp!: " : last.author === "owner" ? "You: " : ""}
-                      {last.body}
+                      {last.body || "Photo or voice note"}
                     </span>
                   )}
                 </span>

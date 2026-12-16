@@ -32,6 +32,27 @@ export type Business = {
   reminders_enabled?: boolean;
   first_booking_at: string | null;
   onboarding_complete: boolean;
+  // Billing (migration 0005). Only the server changes these.
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
+  subscription_status?: string | null;
+  current_period_end?: string | null;
+  cancel_at_period_end?: boolean;
+  // Business checks (migration 0005).
+  legal_type?: "sole_trader" | "partnership" | "limited" | null;
+  company_number?: string | null;
+  company_name?: string | null;
+  company_status?: string | null;
+  company_checked_at?: string | null;
+  owner_mobile_verified_at?: string | null;
+  // Automations, on by default; words come from the trade (migration 0005).
+  checklist_enabled?: boolean;
+  feedback_enabled?: boolean;
+  aftercare_enabled?: boolean;
+  reminder_note?: string | null;
+  job_checklist?: string[] | null;
+  feedback_questions?: string[] | null;
+  aftercare_message?: string | null;
   created_at: string;
 };
 
@@ -142,4 +163,6 @@ export type WhatsAppAccount = {
   status: "connected" | "error" | "disconnected";
   last_error: string | null;
   connected_at: string;
+  /** Meta's review of this account's booking_reminder template (migration 0005). */
+  reminder_template_status?: string | null;
 };

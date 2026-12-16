@@ -2,8 +2,11 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import { companyCanTrade, getCompany, normaliseCompanyNumber, searchCompanies, type CompanyMatch } from "@/lib/companies-house";
+import { env } from "@/lib/env";
 import { lookupPostcode, normalisePostcode } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tradeDefaults } from "@/lib/trade-defaults";
 
 const Time = z.string().regex(/^\d{2}:\d{2}$/);
 
@@ -15,6 +18,8 @@ const Setup = z.object({
   businessName: z.string().trim().min(2, "Add your business name.").max(80),
   ownerName: z.string().trim().min(1, "Add your first name.").max(60),
   ownerMobile: z.string().trim().max(20).optional().default(""),
+  legalType: z.enum(["sole_trader", "partnership", "limited"]),
+  companyNumber: z.string().trim().max(10).optional().default(""),
   postcode: z.string().trim().max(10).optional().default(""),
   travelRadiusMiles: z.number().int().min(1).max(100),
   bookingMode: z.enum(["approve", "auto"]),
@@ -54,6 +59,27 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
 
   const ownerMobile = s.ownerMobile ? toE164(s.ownerMobile) : null;
   if (s.ownerMobile && !ownerMobile) return { error: "That mobile number doesn't look right. Try 07… or +44…" };
+
+  // Business checks: a code to the owner's mobile, and Companies House for limited companies.
+  let mobileVerifiedAt: string | null = null;
+  if (env.mobileCodeAtSignup()) {
+    if (!ownerMobile) return { error: "Add your mobile so we can text you a code." };
+    mobileVerifiedAt = await mobileVerifiedFor(ownerMobile);
+    if (!mobileVerifiedAt) return { error: "Please confirm your mobile with the code we texted you." };
+  }
+  let company: CompanyMatch | null = null;
+  if (s.legalType === "limited") {
+    const number = normaliseCompanyNumber(s.companyNumber);
+    if (!number) return { error: "Find your company on Companies House, or pick sole trader." };
+    if (env.companiesHouseKey()) {
+      company = await getCompany(number).catch(() => null);
+      if (!company) return { error: "We couldn't find that company on Companies House. Check the number and try again." };
+      if (!companyCanTrade(company.status)) return { error: `Companies House lists ${company.name} as ${company.status.replace(/-/g, " ")}, so it can't be used to sign up.` };
+    } else {
+      company = { number, name: s.businessName, status: "unchecked", address: "", created: null };
+    }
+  }
+  const words = tradeDefaults(s.businessType);
   if (s.hours.some((h) => h.end <= h.start)) return { error: "Each day's finish time must be after its start time." };
 
   let home: { lat: number; lng: number; postcode: string } | null = null;
@@ -81,6 +107,21 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
       work_mode: s.workMode,
       owner_name: s.ownerName,
       owner_mobile: ownerMobile,
+      owner_mobile_verified_at: mobileVerifiedAt,
+      legal_type: s.legalType,
+      company_number: company?.number ?? null,
+      company_name: company?.name ?? null,
+      company_status: company?.status ?? null,
+      company_checked_at: company && company.status !== "unchecked" ? new Date().toISOString() : null,
+      // Everything on from day one, in the trade's own words.
+      reminders_enabled: true,
+      checklist_enabled: true,
+      feedback_enabled: true,
+      aftercare_enabled: true,
+      reminder_note: words.reminderNote,
+      job_checklist: words.checklist,
+      feedback_questions: words.feedbackQuestions,
+      aftercare_message: words.aftercare,
       home_postcode: home?.postcode ?? null,
       home_lat: home && !Number.isNaN(home.lat) ? home.lat : null,
       home_lng: home && !Number.isNaN(home.lng) ? home.lng : null,
@@ -118,4 +159,54 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
   }
 
   redirect("/app?welcome=1");
+}
+
+// ---- Business checks ----------------------------------------------------------
+
+/** When the signed-in user confirmed this mobile with a code, or null. */
+async function mobileVerifiedFor(e164: string): Promise<string | null> {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.auth.getUser();
+  const user = data.user;
+  if (!user?.phone || !user.phone_confirmed_at) return null;
+  return user.phone.replace(/\D/g, "") === e164.replace(/\D/g, "") ? user.phone_confirmed_at : null;
+}
+
+export type CodeResult = { ok: true; verified?: boolean } | { ok: false; error: string };
+
+/** Text a 6-digit code to the owner's mobile (Supabase Auth sends it by SMS). */
+export async function sendMobileCode(mobile: string): Promise<CodeResult> {
+  const { supabase } = await requireUser();
+  const e164 = toE164(mobile);
+  if (!e164) return { ok: false, error: "That mobile number doesn't look right. Try 07… or +44…" };
+  if (await mobileVerifiedFor(e164)) return { ok: true, verified: true };
+  const { error } = await supabase.auth.updateUser({ phone: e164 });
+  if (error) {
+    if (/already|registered|exists/i.test(error.message)) return { ok: false, error: "That mobile is already on another BoshUp! account." };
+    if (/rate|seconds|too many/i.test(error.message)) return { ok: false, error: "Please wait a minute before asking for another code." };
+    console.error("Sending mobile code failed", error.message);
+    return { ok: false, error: "We couldn't text that number just now. Check it and try again." };
+  }
+  return { ok: true };
+}
+
+export async function checkMobileCode(mobile: string, code: string): Promise<CodeResult> {
+  const { supabase } = await requireUser();
+  const e164 = toE164(mobile);
+  if (!e164 || !/^\d{6}$/.test(code.trim())) return { ok: false, error: "Enter the 6-digit code from the text." };
+  const { error } = await supabase.auth.verifyOtp({ phone: e164, token: code.trim(), type: "phone_change" });
+  if (error) return { ok: false, error: "That code didn't work. Check it, or send a new one." };
+  return { ok: true, verified: true };
+}
+
+/** Companies House search for the sign-up form: by name or company number. */
+export async function findCompanies(query: string): Promise<{ ok: true; matches: CompanyMatch[] } | { ok: false; error: string }> {
+  await requireUser();
+  if (!env.companiesHouseKey()) return { ok: false, error: "lookup_off" };
+  try {
+    return { ok: true, matches: await searchCompanies(query.slice(0, 100)) };
+  } catch (err) {
+    console.error("Companies House search failed", err);
+    return { ok: false, error: "Companies House isn't answering just now. Try again in a moment." };
+  }
 }

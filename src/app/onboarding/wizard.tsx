@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { formatPence, getTemplate, type BusinessTemplate } from "@/lib/templates";
 import type { Trade } from "@/lib/trades";
+import { BusinessChecks, type ChecksState } from "./business-checks";
 import { TradePicker } from "./trade-picker";
 import { completeSetup, type SetupInput } from "./actions";
 
@@ -9,7 +10,7 @@ type ServiceDraft = SetupInput["services"][number];
 type DayDraft = { weekday: number; on: boolean; start: string; end: string };
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const STEPS = ["Your business", "About you", "Services", "Hours", "Booking style"];
+const STEPS = ["Your business", "About you", "Checks", "Services", "Hours", "Booking style"];
 
 type WorkMode = "mobile" | "premises" | "both";
 const WORK_MODES: { id: WorkMode; label: string; hint: string }[] = [
@@ -46,7 +47,17 @@ function hoursFrom(t: BusinessTemplate): DayDraft[] {
   }));
 }
 
-export function Wizard({ defaultName, extraTrades }: { defaultName: string; extraTrades: Trade[] }) {
+export function Wizard({
+  defaultName,
+  extraTrades,
+  mobileCode,
+  companyLookup,
+}: {
+  defaultName: string;
+  extraTrades: Trade[];
+  mobileCode: boolean;
+  companyLookup: boolean;
+}) {
   const [step, setStep] = useState(0);
   const [type, setType] = useState<BusinessTemplate | null>(null);
   const [trade, setTrade] = useState("");
@@ -54,7 +65,7 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
   const [customTrade, setCustomTrade] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [ownerName, setOwnerName] = useState(defaultName);
-  const [ownerMobile, setOwnerMobile] = useState("");
+  const [checks, setChecks] = useState<ChecksState>({ ownerMobile: "", mobileVerified: false, legalType: "sole_trader", companyNumber: "", company: null });
   const [postcode, setPostcode] = useState("");
   const [workMode, setWorkMode] = useState<WorkMode>("mobile");
   const mobile = workMode !== "premises";
@@ -91,8 +102,13 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
       if (!ownerName.trim()) return "Add your first name.";
       if (mobile && !postcode.trim()) return "Add the postcode you work from.";
     }
-    if (step === 2 && !services.some((s) => s.name.trim())) return "Add at least one service.";
-    if (step === 3 && !days.some((d) => d.on)) return "Pick at least one working day.";
+    if (step === 2) {
+      if (mobileCode && !checks.mobileVerified) return "Confirm your mobile with the code we text you.";
+      if (!mobileCode && checks.ownerMobile.trim() && checks.ownerMobile.replace(/\D/g, "").length < 10) return "That mobile number doesn't look right.";
+      if (checks.legalType === "limited" && !checks.company && !(checks.companyNumber.trim() && !companyLookup)) return "Find your company, or pick sole trader or partnership.";
+    }
+    if (step === 3 && !services.some((s) => s.name.trim())) return "Add at least one service.";
+    if (step === 4 && !days.some((d) => d.on)) return "Pick at least one working day.";
     return null;
   }
 
@@ -112,7 +128,9 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
         workMode,
         businessName,
         ownerName,
-        ownerMobile,
+        ownerMobile: checks.ownerMobile,
+        legalType: checks.legalType,
+        companyNumber: checks.company?.number ?? checks.companyNumber,
         postcode,
         travelRadiusMiles: radius,
         bookingMode,
@@ -176,10 +194,6 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
                 <input id="on" className="input" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
                 <p className="hint">BoshUp! says &quot;I&apos;ll check with {ownerName || "you"}&quot;.</p>
               </div>
-              <div>
-                <label className="label" htmlFor="om">Your mobile (for alerts)</label>
-                <input id="om" className="input" value={ownerMobile} onChange={(e) => setOwnerMobile(e.target.value)} placeholder="07…" inputMode="tel" />
-              </div>
             </div>
             <fieldset>
               <legend className="label">Where do you work?</legend>
@@ -213,6 +227,10 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
         )}
 
         {step === 2 && (
+          <BusinessChecks value={checks} onChange={(patch) => setChecks((c) => ({ ...c, ...patch }))} mobileCode={mobileCode} companyLookup={companyLookup} />
+        )}
+
+        {step === 3 && (
           <div>
             <h2 className="h1 text-2xl">Your services</h2>
             <p className="mb-4 mt-1 text-sm text-muted">BoshUp! only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted.</p>
@@ -264,7 +282,7 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
           </div>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <div>
             <h2 className="h1 text-2xl">When can customers book?</h2>
             <p className="mb-4 mt-1 text-sm text-muted">BoshUp! only offers times inside these hours. You can add split shifts and days off later.</p>
@@ -290,7 +308,7 @@ export function Wizard({ defaultName, extraTrades }: { defaultName: string; extr
           </div>
         )}
 
-        {step === 4 && (
+        {step === 5 && (
           <div>
             <h2 className="h1 text-2xl">How should BoshUp! book?</h2>
             <div className="mt-4 grid gap-3">

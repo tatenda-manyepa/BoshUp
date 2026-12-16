@@ -39,6 +39,14 @@ export default async function WhatsAppSettings() {
           <div className="mt-4">
             <Notice tone="success">BoshUp! is answering this number. Message it from another phone to see it work.</Notice>
           </div>
+          <p className="mt-4 text-sm">
+            <span className="font-semibold">Reminder message: </span>
+            {account.reminder_template_status === "APPROVED"
+              ? "approved by WhatsApp. Reminders go out the day before."
+              : account.reminder_template_status === "REJECTED"
+                ? "WhatsApp turned it down. Reminders still go to customers who messaged in the last 24 hours; we'll be in touch."
+                : "waiting for WhatsApp to approve it (usually a few minutes). Until then, reminders only go to customers who messaged in the last 24 hours."}
+          </p>
         </section>
       ) : (
         <section className="card space-y-4">

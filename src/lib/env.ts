@@ -23,4 +23,12 @@ export const env = {
   reminderTemplate: () => process.env.WHATSAPP_REMINDER_TEMPLATE || "",
   reminderTemplateLang: () => process.env.WHATSAPP_REMINDER_TEMPLATE_LANG || "en_GB",
   ownerTemplateLang: () => process.env.WHATSAPP_OWNER_TEMPLATE_LANG || "en_GB",
+  /** Stripe secret key (sk_live_… or sk_test_…). Billing is off until it's set. */
+  stripeSecretKey: () => required("STRIPE_SECRET_KEY"),
+  stripeConfigured: () => Boolean(process.env.STRIPE_SECRET_KEY),
+  stripeWebhookSecret: () => required("STRIPE_WEBHOOK_SECRET"),
+  /** Free key from developer.company-information.service.gov.uk. Lookups are off until it's set. */
+  companiesHouseKey: () => process.env.COMPANIES_HOUSE_API_KEY || "",
+  /** "on" once Supabase's phone provider (Twilio) is set up: sign-up then asks for a code sent to the owner's mobile. */
+  mobileCodeAtSignup: () => process.env.MOBILE_CODE_AT_SIGNUP === "on",
 };

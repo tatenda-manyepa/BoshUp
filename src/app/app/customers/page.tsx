@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Empty, PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { fmtDay, initials } from "@/lib/format";
+import { InboxTabs } from "../inbox/tabs";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -33,7 +34,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
 
   return (
     <>
-      <PageHeader title="Customers" subtitle="Everyone who has messaged or booked." />
+      <PageHeader title="Inbox" subtitle="Everyone who has messaged or booked." />
+      <InboxTabs active="customers" />
       <form className="mb-4">
         <input name="q" defaultValue={search} className="input max-w-sm" placeholder="Search name, phone or postcode" />
       </form>

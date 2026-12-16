@@ -40,8 +40,9 @@ describe("reminder rules", () => {
     const biz = { name: "Dave's Plumbing", owner_name: "Dave", timezone: TZ };
     const now = at("2027-01-13T10:00:00Z");
     expect(reminderText(b, biz, now)).toBe(
-      "Hi Sam, just a reminder of your boiler service with Dave's Plumbing tomorrow (Thu 14 Jan) at 9am. Reply here if you need to change anything.",
+      "Hi Sam, just a reminder of your boiler service with Dave's Plumbing. It's booked for tomorrow (Thu 14 Jan) at 9am. Reply here if you need to change anything.",
     );
+    expect(reminderText(b, biz, now, "Please leave the drive clear.")).toMatch(/anything\.\n\nPlease leave the drive clear\.$/);
     expect(reminderParams(b, biz, now)).toEqual(["Sam", "boiler service", "Dave's Plumbing", "tomorrow (Thu 14 Jan) at 9am"]);
   });
 });

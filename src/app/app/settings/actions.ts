@@ -24,7 +24,6 @@ const General = z.object({
   slot_step_minutes: z.coerce.number().refine((v) => [15, 30, 60].includes(v)),
   booking_mode: z.enum(["approve", "auto"]),
   agent_enabled: z.preprocess((v) => v === "on", z.boolean()),
-  reminders_enabled: z.preprocess((v) => v === "on", z.boolean()),
   faqs: z.string().max(4000).optional(),
   cancellation_policy: z.string().max(1000).optional(),
 });
@@ -55,7 +54,6 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
     slot_step_minutes: g.slot_step_minutes,
     booking_mode: g.booking_mode,
     agent_enabled: g.agent_enabled,
-    reminders_enabled: g.reminders_enabled,
     faqs: g.faqs || null,
     cancellation_policy: g.cancellation_policy || null,
   };
@@ -75,6 +73,62 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app", "layout");
   return { ok: true, message: "Saved." };
+}
+
+const lines = (v: string | undefined, max: number) =>
+  (v ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, max);
+
+const Automations = z.object({
+  reminders_enabled: z.preprocess((v) => v === "on", z.boolean()),
+  checklist_enabled: z.preprocess((v) => v === "on", z.boolean()),
+  feedback_enabled: z.preprocess((v) => v === "on", z.boolean()),
+  aftercare_enabled: z.preprocess((v) => v === "on", z.boolean()),
+  reminder_note: z.string().max(300).optional(),
+  job_checklist: z.string().max(2000).optional(),
+  feedback_questions: z.string().max(600).optional(),
+  aftercare_message: z.string().max(1000).optional(),
+});
+
+/** Settings > Automations: what BoshUp! sends, and the words it uses. */
+export async function saveAutomations(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase, business } = await requireBusiness();
+  const parsed = Automations.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const a = parsed.data;
+  const feedback = lines(a.feedback_questions, 3);
+  if (a.feedback_enabled && !feedback.length) return { ok: false, error: "Add at least one feedback question, or switch feedback off." };
+  const { error } = await supabase
+    .from("businesses")
+    .update({
+      reminders_enabled: a.reminders_enabled,
+      checklist_enabled: a.checklist_enabled,
+      feedback_enabled: a.feedback_enabled,
+      aftercare_enabled: a.aftercare_enabled,
+      reminder_note: (a.reminder_note ?? "").trim(),
+      job_checklist: lines(a.job_checklist, 20),
+      feedback_questions: feedback,
+      aftercare_message: (a.aftercare_message ?? "").trim(),
+    })
+    .eq("id", business.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app/settings/automations");
+  return { ok: true, message: "Saved." };
+}
+
+/** Put all the words back to the trade's defaults (switches stay as they are). */
+export async function resetAutomationWords(): Promise<ActionResult> {
+  const { supabase, business } = await requireBusiness();
+  const { error } = await supabase
+    .from("businesses")
+    .update({ reminder_note: null, job_checklist: null, feedback_questions: null, aftercare_message: null })
+    .eq("id", business.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app/settings/automations");
+  return { ok: true, message: "Back to the words for your trade." };
 }
 
 const ServiceForm = z.object({

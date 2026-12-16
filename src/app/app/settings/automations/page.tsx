@@ -1,0 +1,93 @@
+import type { Metadata } from "next";
+import { ActionForm } from "@/components/action-form";
+import { requireBusiness } from "@/lib/auth";
+import { automationsFor } from "@/lib/trade-defaults";
+import { saveAutomations } from "../actions";
+import { ResetWords } from "./reset-words";
+
+export const metadata: Metadata = { title: "Automations" };
+
+function Card({
+  name,
+  title,
+  status,
+  on,
+  children,
+  i,
+}: {
+  name: string;
+  title: string;
+  status: "live" | "soon";
+  on: boolean;
+  children: React.ReactNode;
+  i: number;
+}) {
+  return (
+    <section className="card animate-rise space-y-3" style={{ animationDelay: `${i * 60}ms` }}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="h2">{title}</h2>
+          {status === "live" ? (
+            <span className="chip bg-emerald-100 text-emerald-800">Live</span>
+          ) : (
+            <span className="chip bg-sun-50 text-amber-900 ring-1 ring-sun-500/50">Ready, starts soon</span>
+          )}
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name={name} defaultChecked={on} className="peer sr-only" />
+          <span className="relative h-6 w-11 rounded-full bg-gray-200 transition duration-300 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition after:duration-300 peer-checked:bg-sun-500 peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-sun-500/30" aria-hidden="true" />
+          <span className="sr-only">{title} on</span>
+        </label>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export default async function AutomationsPage() {
+  const { business } = await requireBusiness();
+  const a = automationsFor(business);
+  const trade = business.trade || "your trade";
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        Everything is switched on, with words written for {trade.toLowerCase()}. Change anything you like, or switch it off.
+      </p>
+      <ActionForm key={JSON.stringify(a)} action={saveAutomations} className="space-y-4">
+        <Card i={0} name="reminders_enabled" title="Reminders the day before" status="live" on={a.reminders.on}>
+          <p className="text-sm text-muted">Customers get a WhatsApp reminder the day before, and can reply to move it.</p>
+          <label className="block text-sm">
+            Extra note (added when WhatsApp allows)
+            <textarea name="reminder_note" rows={2} defaultValue={a.reminders.note} className="input mt-1" maxLength={300} />
+          </label>
+        </Card>
+
+        <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="soon" on={a.checklist.on}>
+          <p className="text-sm text-muted">Sent to you the morning of each job, so nothing gets left in the van.</p>
+          <label className="block text-sm">
+            One item per line
+            <textarea name="job_checklist" rows={5} defaultValue={a.checklist.items.join("\n")} className="input mt-1" />
+          </label>
+        </Card>
+
+        <Card i={2} name="feedback_enabled" title="Customer feedback" status="soon" on={a.feedback.on}>
+          <p className="text-sm text-muted">Up to 3 quick questions after each job. Happy customers are asked for a Google review; anything less comes privately to you.</p>
+          <label className="block text-sm">
+            One question per line (up to 3)
+            <textarea name="feedback_questions" rows={3} defaultValue={a.feedback.questions.join("\n")} className="input mt-1" />
+          </label>
+        </Card>
+
+        <Card i={3} name="aftercare_enabled" title="Aftercare message" status="soon" on={a.aftercare.on}>
+          <p className="text-sm text-muted">Advice for your customer after the job, in your words. Part of Pro.</p>
+          <label className="block text-sm">
+            Message
+            <textarea name="aftercare_message" rows={3} defaultValue={a.aftercare.message} className="input mt-1" maxLength={1000} />
+          </label>
+        </Card>
+      </ActionForm>
+      <ResetWords />
+    </div>
+  );
+}

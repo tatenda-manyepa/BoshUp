@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ensureReminderTemplate } from "./reminder-template";
 
 /** Store a business's WhatsApp number and its access token (token kept server-side only). */
 export async function saveConnection(
@@ -20,4 +21,6 @@ export async function saveConnection(
   });
   if (error) throw new Error(error.code === "23505" ? "That number is already connected to another BoshUp! account." : error.message);
   await db.from("whatsapp_secrets").upsert({ business_id: businessId, access_token: c.token, updated_at: new Date().toISOString() });
+  // Reminders outside WhatsApp's 24-hour window need an approved template on this account.
+  await ensureReminderTemplate(db, businessId, c.waba_id, c.token);
 }

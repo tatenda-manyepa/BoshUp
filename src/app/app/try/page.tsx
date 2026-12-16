@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
+import { SettingsTabs } from "../settings/tabs";
 import { TestChat } from "./test-chat";
 
 export const metadata: Metadata = { title: "Try BoshUp!" };
@@ -22,9 +23,11 @@ export default async function TryPage() {
   return (
     <>
       <PageHeader
+        eyebrow="Settings"
         title="Try BoshUp!"
         subtitle="Chat as a customer would. BoshUp! uses your real services, hours and diary. Test bookings are marked Test and cleared when you start again."
       />
+      <SettingsTabs />
       <TestChat sessionId={sessionId} messages={(messages ?? []) as never} businessName={business.name} />
     </>
   );

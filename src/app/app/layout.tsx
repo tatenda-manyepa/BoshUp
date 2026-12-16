@@ -1,19 +1,10 @@
 import Link from "next/link";
-import { DateTime } from "luxon";
 import { Logo } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
+import { access } from "@/lib/plans";
 import { signOut } from "../(auth)/actions";
-import { Nav } from "./nav";
-
-const TRIAL_DAYS = 7;
-
-/** The free trial runs for 7 days from sign-up. */
-function trialText(createdAt: string): { text: string; ended: boolean } {
-  const ends = DateTime.fromISO(createdAt).plus({ days: TRIAL_DAYS });
-  const days = Math.ceil(ends.diffNow("days").days);
-  if (days <= 0) return { text: "Your 7-day free trial has ended. Choose a plan to keep BoshUp! answering.", ended: true };
-  return { text: `Free trial: ${days} day${days === 1 ? "" : "s"} left`, ended: false };
-}
+import { GearLink, Nav } from "./nav";
+import { PlanPicker, PlanSmallPrint } from "./plan-picker";
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const { supabase, business } = await requireBusiness();
@@ -22,36 +13,76 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
     supabase.from("handovers").select("id", { count: "exact", head: true }).eq("business_id", business.id).is("resolved_at", null),
   ]);
   const needsYou = (pending ?? 0) + (handovers ?? 0);
+  const a = access(business);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl gap-8 px-4 pb-28 pt-6 md:pb-10">
       <aside className="sticky top-6 hidden h-[calc(100vh-3rem)] w-56 shrink-0 flex-col rounded-[22px] bg-brand-700 p-4 text-white shadow-[0_30px_60px_-25px_rgba(6,15,31,0.45)] md:flex">
         <Link href="/app" className="px-2 pt-1"><Logo tone="dark" /></Link>
         <p className="mb-6 mt-3 truncate px-2 text-sm font-medium text-white/60">{business.name}</p>
-        <Nav needsYou={needsYou} />
-        <form action={signOut} className="mt-auto px-2 pb-1">
-          <button className="text-sm text-white/60 transition duration-200 hover:text-sun-500">Log out</button>
-        </form>
+        {a.state !== "ended" && <Nav needsYou={needsYou} />}
+        <div className="mt-auto flex items-center justify-between px-2 pb-1">
+          <form action={signOut}>
+            <button className="text-sm text-white/60 transition duration-200 hover:text-sun-500">Log out</button>
+          </form>
+          {a.state !== "ended" && <GearLink tone="dark" />}
+        </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <div className="mb-4 flex items-center justify-between md:hidden">
+        <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
           <Link href="/app"><Logo /></Link>
-          <span className="truncate text-sm text-muted">{business.name}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm text-muted">{business.name}</span>
+            {a.state !== "ended" && <GearLink tone="light" />}
+          </span>
         </div>
-        {business.plan === "trial" && (() => {
-          const trial = trialText(business.created_at);
-          return (
-            <div className={`mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border px-4 py-2 text-sm font-medium ${trial.ended ? "border-red-200 bg-red-50 text-red-800" : "border-sun-500/50 bg-sun-50 text-amber-900"}`}>
-              <span className={`h-2 w-2 shrink-0 animate-blink rounded-full ${trial.ended ? "bg-red-500" : "bg-sun-600"}`} aria-hidden="true" />
-              {trial.text}
-            </div>
-          );
-        })()}
-        {children}
+
+        {a.state === "trial" && (
+          <Link
+            href="/app/settings/billing"
+            className="group mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-sun-500/50 bg-sun-50 px-4 py-2 text-sm font-medium text-amber-900 transition duration-300 hover:border-sun-500"
+          >
+            <span className="h-2 w-2 shrink-0 animate-blink rounded-full bg-sun-600" aria-hidden="true" />
+            Free trial: {a.daysLeft} day{a.daysLeft === 1 ? "" : "s"} left
+            <span className="ml-auto font-semibold underline decoration-sun-500 decoration-2 underline-offset-4">
+              Pick a plan <span aria-hidden="true" className="inline-block transition duration-300 group-hover:translate-x-0.5">→</span>
+            </span>
+          </Link>
+        )}
+        {a.state === "paid" && a.pastDue && (
+          <Link href="/app/settings/billing" className="mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-800">
+            <span className="h-2 w-2 shrink-0 animate-blink rounded-full bg-red-500" aria-hidden="true" />
+            Your last payment didn&apos;t go through. Update your card to keep BoshUp! answering.
+          </Link>
+        )}
+
+        {a.state === "ended" ? <PlanWall reason={a.reason} ownerName={business.owner_name} /> : children}
       </div>
-      <div className="md:hidden">
-        <Nav needsYou={needsYou} />
-      </div>
+      {a.state !== "ended" && (
+        <div className="md:hidden">
+          <Nav needsYou={needsYou} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Shown instead of every page once the trial is over (or the plan was cancelled). */
+function PlanWall({ reason, ownerName }: { reason: "trial_over" | "cancelled"; ownerName: string | null }) {
+  return (
+    <div className="animate-rise">
+      <section className="relative mb-6 overflow-hidden rounded-[22px] bg-brand-700 px-6 py-7 text-white shadow-[0_30px_60px_-25px_rgba(6,15,31,0.45)] md:px-8 md:py-9">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-sun-500/10 blur-3xl" aria-hidden="true" />
+        <p className="eyebrow mb-3 text-sun-500">{reason === "trial_over" ? "Your free week is up" : "Your plan has ended"}</p>
+        <h1 className="font-display text-3xl font-extrabold leading-[1.02] tracking-[-0.04em] md:text-[2.6rem]">
+          Pick a plan to carry on{ownerName ? `, ${ownerName}` : ""}.
+        </h1>
+        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/75">
+          BoshUp! has paused and isn&apos;t answering your customers. Your diary, chats and settings are all kept. Pick a plan and it starts answering again straight away.
+        </p>
+      </section>
+      <PlanPicker />
+      <PlanSmallPrint />
     </div>
   );
 }

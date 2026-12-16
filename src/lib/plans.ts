@@ -1,0 +1,95 @@
+/**
+ * BoshUp! plans and who can use BoshUp! right now. Kept free of server code so
+ * it can be unit tested and used in client components.
+ *
+ * Flat monthly prices, no extra charges on any plan. Every trade on every plan.
+ */
+import type { Plan } from "./types";
+
+export type PaidPlan = "starter" | "pro" | "growth";
+
+export const TRIAL_DAYS = 7;
+
+export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string; features: string[]; popular?: boolean }[] = [
+  {
+    id: "starter",
+    name: "Starter",
+    pence: 2900,
+    tagline: "Sole traders with a few jobs a week",
+    features: [
+      "WhatsApp booking assistant, day and night",
+      "Every trade you do, one number",
+      "Day-before reminders to customers",
+      "Pre-job checklist and customer feedback",
+    ],
+  },
+  {
+    id: "pro",
+    name: "Pro",
+    pence: 5900,
+    tagline: "Busy owners who want help and insight",
+    popular: true,
+    features: ["Everything in Starter", "Aftercare messages for your trade", "Jo, your own assistant", "AI phone answering", "Insights by trade"],
+  },
+  {
+    id: "growth",
+    name: "Growth",
+    pence: 9900,
+    tagline: "Owners with a team or subcontractors",
+    features: ["Everything in Pro", "Pass jobs to other tradespeople", "Combined dashboard", "The most voice minutes"],
+  },
+];
+
+export function planName(plan: Plan | string | null | undefined): string {
+  if (plan === "trial") return "Free trial";
+  if (plan === "cancelled") return "No plan";
+  return PLANS.find((p) => p.id === plan)?.name ?? "Free trial";
+}
+
+export function isPaidPlan(value: unknown): value is PaidPlan {
+  return value === "starter" || value === "pro" || value === "growth";
+}
+
+/** Stripe price lookup keys: prices are found (or created once) by these. */
+export const priceLookupKey = (plan: PaidPlan) => `boshup_${plan}_monthly`;
+
+export function planFromLookupKey(key: string | null | undefined): PaidPlan | null {
+  const m = /^boshup_(starter|pro|growth)_monthly$/.exec(key ?? "");
+  return m ? (m[1] as PaidPlan) : null;
+}
+
+export type Access =
+  | { state: "trial"; daysLeft: number; endsAt: Date }
+  | { state: "paid"; plan: PaidPlan; pastDue: boolean }
+  | { state: "ended"; reason: "trial_over" | "cancelled" };
+
+type BillingFields = { plan: Plan; created_at: string; subscription_status?: string | null };
+
+/**
+ * Can this business use BoshUp!? The 7-day trial counts from sign-up. Once it
+ * ends without a plan, BoshUp! stops replying to customers and the app shows
+ * only the plan picker (decided 10 Dec 2026: no grace period).
+ * Stripe keeps retrying a failed card for a while ("past_due"); BoshUp! keeps
+ * working then, and the app asks the owner to update their card.
+ */
+export function access(b: BillingFields, now = new Date()): Access {
+  if (isPaidPlan(b.plan)) return { state: "paid", plan: b.plan, pastDue: b.subscription_status === "past_due" };
+  if (b.plan === "cancelled") return { state: "ended", reason: "cancelled" };
+  const endsAt = new Date(Date.parse(b.created_at) + TRIAL_DAYS * 86_400_000);
+  const msLeft = endsAt.getTime() - now.getTime();
+  if (msLeft <= 0) return { state: "ended", reason: "trial_over" };
+  return { state: "trial", daysLeft: Math.ceil(msLeft / 86_400_000), endsAt };
+}
+
+/** BoshUp! answers customers and sends reminders only while this is true. */
+export function canAnswerCustomers(b: BillingFields, now = new Date()): boolean {
+  return access(b, now).state !== "ended";
+}
+
+/** The plan a Stripe subscription status leaves the business on. */
+export function planForSubscription(status: string, plan: PaidPlan | null): Plan {
+  if (!plan) return "cancelled";
+  return ["active", "trialing", "past_due"].includes(status) ? plan : "cancelled";
+}
+
+export const fmtPounds = (pence: number) => `£${(pence / 100).toFixed(pence % 100 ? 2 : 0)}`;

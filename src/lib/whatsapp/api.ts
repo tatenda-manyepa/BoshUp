@@ -113,3 +113,42 @@ export function waIdToE164(waId: string): string {
 export function e164ToWaId(phone: string): string {
   return phone.replace(/\D/g, "");
 }
+
+// ---- Message templates (each WhatsApp Business Account has its own) --------
+
+export type TemplateInfo = { id?: string; name: string; status?: string; language?: string };
+
+/** Ask Meta to approve a template on this account. Usually takes minutes. */
+export async function createTemplate(
+  wabaId: string,
+  token: string,
+  t: { name: string; language: string; category: "UTILITY" | "MARKETING" | "AUTHENTICATION"; body: string; example: string[] },
+) {
+  return call<{ id?: string; status?: string }>(`${wabaId}/message_templates`, token, {
+    json: {
+      name: t.name,
+      language: t.language,
+      category: t.category,
+      components: [{ type: "BODY", text: t.body, example: { body_text: [t.example] } }],
+    },
+  });
+}
+
+export async function findTemplate(wabaId: string, token: string, name: string, language: string): Promise<TemplateInfo | null> {
+  const res = await call<{ data?: TemplateInfo[] }>(`${wabaId}/message_templates?name=${encodeURIComponent(name)}&fields=id,name,status,language`, token);
+  return res.data?.find((t) => t.name === name && (!t.language || t.language === language)) ?? null;
+}
+
+// ---- Media customers send (photos, voice notes, videos, documents) ---------
+
+/** Meta keeps media for a short while: look up its download link, then fetch it with the token. */
+export async function downloadMedia(mediaId: string, token: string, maxBytes = 25 * 1024 * 1024): Promise<{ bytes: ArrayBuffer; mimeType: string }> {
+  const info = await call<{ url?: string; mime_type?: string; file_size?: number }>(mediaId, token);
+  if (!info.url) throw new GraphError("No download link for this media", 404);
+  if (info.file_size && info.file_size > maxBytes) throw new GraphError("File too large to save", 413);
+  const res = await fetch(info.url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new GraphError(`Media download failed (${res.status})`, res.status);
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength > maxBytes) throw new GraphError("File too large to save", 413);
+  return { bytes, mimeType: info.mime_type ?? res.headers.get("content-type") ?? "application/octet-stream" };
+}

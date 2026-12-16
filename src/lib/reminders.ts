@@ -1,9 +1,12 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { env } from "@/lib/env";
 import { e164ToWaId, sendTemplate, sendText } from "@/lib/whatsapp/api";
+import { reminderTemplateName, reminderTemplateReady } from "@/lib/whatsapp/reminder-template";
+import { env } from "@/lib/env";
 import { inServiceWindow, recordOutbound } from "@/lib/conversations";
-import type { Conversation } from "@/lib/types";
+import { canAnswerCustomers } from "@/lib/plans";
+import { automationsFor } from "@/lib/trade-defaults";
+import type { Conversation, Plan } from "@/lib/types";
 import { reminderParams, reminderText, isReminderDue, type ReminderBooking } from "./reminder-rules";
 
 type Row = ReminderBooking & {
@@ -13,7 +16,7 @@ type Row = ReminderBooking & {
   conversation_id: string | null;
   customers: { name: string | null; phone: string | null; wa_id: string | null } | null;
   services: { name: string } | null;
-  businesses: { name: string; owner_name: string | null; timezone: string; reminders_enabled: boolean } | null;
+  businesses: { name: string; owner_name: string | null; timezone: string; business_type: string; reminders_enabled: boolean; reminder_note: string | null; plan: Plan; created_at: string; subscription_status: string | null } | null;
 };
 
 export type ReminderRun = { checked: number; sent: number; skipped: number; failed: number };
@@ -29,7 +32,7 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
   const { data, error } = await db
     .from("bookings")
     .select(
-      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id), services(name), businesses(name, owner_name, timezone, reminders_enabled)",
+      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id), services(name), businesses(name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status)",
     )
     .eq("status", "confirmed")
     .neq("source", "test")
@@ -40,10 +43,22 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
     .returns<Row[]>();
   if (error) throw new Error(`Loading reminders failed: ${error.message}`);
 
+  // Ask Meta about each account's template at most once per run.
+  const ready = new Map<string, Promise<boolean>>();
+  const templateReady = (businessId: string, check: () => Promise<boolean>) => {
+    if (!ready.has(businessId)) ready.set(businessId, check().catch(() => false));
+    return ready.get(businessId)!;
+  };
+
   for (const b of data ?? []) {
     run.checked++;
     const biz = b.businesses;
     if (!biz || !isReminderDue(b, biz.timezone, now)) continue;
+    // No plan: hold the reminder (not marked) in case they pick one before it's too late.
+    if (!canAnswerCustomers(biz, now)) {
+      run.skipped++;
+      continue;
+    }
     const mark = (status: string) => db.from("bookings").update({ reminder_status: status, reminder_sent_at: new Date().toISOString() }).eq("id", b.id);
     if (!biz.reminders_enabled) {
       await mark("off");
@@ -57,7 +72,7 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
       continue;
     }
     const [{ data: account }, { data: secret }] = await Promise.all([
-      db.from("whatsapp_accounts").select("phone_number_id, status").eq("business_id", b.business_id).maybeSingle(),
+      db.from("whatsapp_accounts").select("business_id, waba_id, phone_number_id, status, reminder_template_status").eq("business_id", b.business_id).maybeSingle(),
       db.from("whatsapp_secrets").select("access_token").eq("business_id", b.business_id).maybeSingle(),
     ]);
     if (!account || account.status !== "connected" || !secret) {
@@ -67,15 +82,16 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
     }
 
     const conversation = await findOrCreateConversation(db, b, waId);
-    const text = reminderText(b, biz);
+    let text = reminderText(b, biz, now);
     try {
       let messageId: string | null;
       if (conversation && inServiceWindow(conversation, now)) {
+        text = reminderText(b, biz, now, automationsFor(biz).reminders.note);
         messageId = await sendText(account.phone_number_id, secret.access_token, waId, text);
-      } else if (env.reminderTemplate()) {
-        messageId = await sendTemplate(account.phone_number_id, secret.access_token, waId, env.reminderTemplate(), env.reminderTemplateLang(), reminderParams(b, biz));
+      } else if (await templateReady(b.business_id, () => reminderTemplateReady(db, account, secret.access_token))) {
+        messageId = await sendTemplate(account.phone_number_id, secret.access_token, waId, reminderTemplateName(), env.reminderTemplateLang(), reminderParams(b, biz, now));
       } else {
-        await mark("no_template");
+        // Template not approved on their account yet: try again next run.
         run.skipped++;
         continue;
       }

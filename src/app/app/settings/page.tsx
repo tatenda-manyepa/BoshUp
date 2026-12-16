@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { requireBusiness } from "@/lib/auth";
 import { saveGeneral } from "./actions";
@@ -39,6 +40,26 @@ export default async function GeneralSettings() {
         </label>
       </section>
 
+      <section className="card">
+        <h2 className="h2">Business checks</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          <li className="flex items-center gap-2">
+            <CheckDot ok={Boolean(b.owner_mobile_verified_at)} />
+            {b.owner_mobile_verified_at ? `Mobile ${b.owner_mobile} confirmed by text` : "Mobile not confirmed yet"}
+          </li>
+          <li className="flex items-center gap-2">
+            <CheckDot ok={b.legal_type !== "limited" || Boolean(b.company_checked_at)} />
+            {b.legal_type === "limited"
+              ? b.company_checked_at
+                ? `${b.company_name} (no. ${b.company_number}) checked on Companies House`
+                : `Limited company${b.company_number ? ` no. ${b.company_number}` : ""}, not checked yet`
+              : b.legal_type === "partnership"
+                ? "Partnership"
+                : "Sole trader"}
+          </li>
+        </ul>
+      </section>
+
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="h2 sm:col-span-2">Booking rules</h2>
         <label className="text-sm sm:col-span-2">
@@ -76,11 +97,16 @@ export default async function GeneralSettings() {
           <input type="checkbox" name="agent_enabled" defaultChecked={b.agent_enabled} />
           BoshUp! replies to customers (untick to pause BoshUp! everywhere)
         </label>
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" name="reminders_enabled" defaultChecked={b.reminders_enabled ?? true} />
-          Remind customers the day before their booking
-        </label>
+        <p className="hint">Reminders, checklists, feedback and aftercare are in <Link className="link" href="/app/settings/automations">Automations</Link>.</p>
       </section>
     </ActionForm>
+  );
+}
+
+function CheckDot({ ok }: { ok: boolean }) {
+  return (
+    <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${ok ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-500"}`} aria-hidden="true">
+      {ok ? "✓" : "–"}
+    </span>
   );
 }

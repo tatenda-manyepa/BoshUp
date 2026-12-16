@@ -46,3 +46,42 @@ describe("toClaudeMessages", () => {
     expect(toClaudeMessages([{ direction: "in", author: "customer", body: "Hi" }, { direction: "out", author: "agent", body: "Hello!" }])).toBeNull();
   });
 });
+
+describe("photos for Claude", () => {
+  const image = { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } } as const;
+
+  it("puts a customer's photo after the words that came with it", () => {
+    const out = toClaudeMessages(
+      [
+        { id: "a", direction: "in", author: "customer", body: "Hi, the boiler's leaking" },
+        { id: "b", direction: "in", author: "customer", body: "[Sent a photo]" },
+        { id: "c", direction: "in", author: "customer", body: "Can you come today?" },
+      ],
+      new Map([["b", image]]),
+    );
+    expect(out).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Hi, the boiler's leaking\n[Sent a photo]" },
+          image,
+          { type: "text", text: "Can you come today?" },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("mediaOf", () => {
+  it("finds photos and voice notes, and ignores plain text", async () => {
+    const { mediaOf } = await import("./inbound");
+    expect(mediaOf({ id: "1", from: "44", type: "audio", audio: { id: "m1", mime_type: "audio/ogg; codecs=opus", voice: true } })).toEqual({
+      kind: "audio",
+      id: "m1",
+      mime: "audio/ogg; codecs=opus",
+      filename: undefined,
+      voice: true,
+    });
+    expect(mediaOf({ id: "1", from: "44", type: "text", text: { body: "Hi" } })).toBeNull();
+  });
+});

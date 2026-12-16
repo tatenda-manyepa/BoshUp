@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordInbound, respond } from "@/lib/conversations";
-import { markRead, waIdToE164 } from "./api";
+import { MEDIA_BUCKET, mediaPath, type MediaKind, type StoredMedia } from "@/lib/media";
+import { downloadMedia, markRead, waIdToE164 } from "./api";
 
 /** The parts of Meta's webhook payload we use. */
 type WebhookPayload = {
@@ -28,8 +29,13 @@ type WaMessage = {
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   location?: { latitude?: number; longitude?: number; name?: string; address?: string };
-  image?: { caption?: string };
+  image?: WaMedia;
+  audio?: WaMedia & { voice?: boolean };
+  video?: WaMedia;
+  document?: WaMedia & { filename?: string };
 };
+
+type WaMedia = { id?: string; mime_type?: string; caption?: string };
 
 /** Readable text for any message type. Photos etc. are noted so BoshUp! can respond sensibly. */
 export function messageText(m: WaMessage): string {
@@ -45,16 +51,52 @@ export function messageText(m: WaMessage): string {
     case "image":
       return `[Sent a photo${m.image?.caption ? ` with the caption: ${m.image.caption}` : ""}]`;
     case "audio":
-      return "[Sent a voice note, which I can't listen to yet]";
+      return "[Sent a voice note. It's saved for the owner to listen to, but I can't listen to it myself]";
     case "video":
-      return "[Sent a video]";
+      return `[Sent a video, saved for the owner${m.video?.caption ? `, with the caption: ${m.video.caption}` : ""}]`;
     case "document":
-      return "[Sent a document]";
+      return `[Sent a document${m.document?.filename ? ` (${m.document.filename})` : ""}, saved for the owner${m.document?.caption ? `, with the caption: ${m.document.caption}` : ""}]`;
     case "sticker":
     case "reaction":
       return "";
     default:
       return `[Sent a ${m.type} message]`;
+  }
+}
+
+/** The photo, voice note, video or document attached to a message, if any. */
+export function mediaOf(m: WaMessage): { kind: MediaKind; id: string; mime?: string; filename?: string; voice?: boolean } | null {
+  const kinds: MediaKind[] = ["image", "audio", "video", "document"];
+  if (!kinds.includes(m.type as MediaKind)) return null;
+  const kind = m.type as MediaKind;
+  const media = m[kind] as (WaMedia & { filename?: string; voice?: boolean }) | undefined;
+  if (!media?.id) return null;
+  return { kind, id: media.id, mime: media.mime_type, filename: media.filename, voice: media.voice };
+}
+
+/**
+ * Save a customer's photo, voice note, video or document to storage and note
+ * it on the message. A failure is logged and the chat carries on.
+ */
+async function saveMedia(
+  db: SupabaseClient,
+  token: string,
+  ids: { businessId: string; conversationId: string; messageId: string; waMessageId: string },
+  media: NonNullable<ReturnType<typeof mediaOf>>,
+) {
+  try {
+    const file = await downloadMedia(media.id, token);
+    const mime = media.mime ?? file.mimeType;
+    const path = mediaPath(ids.businessId, ids.conversationId, ids.waMessageId, mime, media.filename);
+    const { error } = await db.storage.from(MEDIA_BUCKET).upload(path, file.bytes, { contentType: mime.split(";")[0], upsert: true });
+    if (error) throw new Error(error.message);
+    const stored: StoredMedia = { kind: media.kind, path, mime: mime.split(";")[0], size: file.bytes.byteLength, filename: media.filename, voice: media.voice };
+    const { data: row } = await db.from("messages").select("meta").eq("id", ids.messageId).maybeSingle();
+    await db.from("messages").update({ meta: { ...(row?.meta ?? {}), media: stored } }).eq("id", ids.messageId);
+  } catch (err) {
+    console.error("Saving WhatsApp media failed", ids.waMessageId, err);
+    const { data: row } = await db.from("messages").select("meta").eq("id", ids.messageId).maybeSingle();
+    await db.from("messages").update({ meta: { ...(row?.meta ?? {}), media_error: String(err instanceof Error ? err.message : err).slice(0, 200) } }).eq("id", ids.messageId);
   }
 }
 
@@ -97,6 +139,10 @@ export async function processWebhook(db: SupabaseClient, payload: WebhookPayload
         });
         if (!stored) continue; // already handled
         if (secret) await markRead(phoneNumberId, secret.access_token, m.id);
+        const media = mediaOf(m);
+        if (media && secret) {
+          await saveMedia(db, secret.access_token, { businessId: account.business_id, conversationId: stored.conversation.id, messageId: stored.messageId, waMessageId: m.id }, media);
+        }
         await respond(db, stored.conversation.id);
       }
     }
