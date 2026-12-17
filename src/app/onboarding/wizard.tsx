@@ -112,6 +112,9 @@ export function Wizard({
     return null;
   }
 
+  // With the mobile code on, the Checks step can't be passed until the code is confirmed.
+  const mustConfirmMobile = step === 2 && mobileCode && !checks.mobileVerified;
+
   function next() {
     const problem = canContinue();
     setError(problem);
@@ -332,7 +335,12 @@ export function Wizard({
               Back
             </button>
             {step < STEPS.length - 1 ? (
-              <button type="button" className="btn-primary" onClick={next}>Continue</button>
+              <div className="flex items-center gap-3">
+                {mustConfirmMobile && <span className="hidden text-sm text-muted sm:inline">Confirm your mobile to carry on</span>}
+                <button type="button" className="btn-primary disabled:cursor-not-allowed disabled:opacity-50" onClick={next} disabled={mustConfirmMobile}>
+                  Continue
+                </button>
+              </div>
             ) : (
               <button type="button" className="btn-primary" onClick={finish} disabled={pending}>
                 {pending ? "Setting up…" : "Finish setup"}

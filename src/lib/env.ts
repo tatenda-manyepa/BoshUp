@@ -30,5 +30,5 @@ export const env = {
   /** Free key from developer.company-information.service.gov.uk. Lookups are off until it's set. */
   companiesHouseKey: () => process.env.COMPANIES_HOUSE_API_KEY || "",
   /** "on" once Supabase's phone provider (Twilio) is set up: sign-up then asks for a code sent to the owner's mobile. */
-  mobileCodeAtSignup: () => process.env.MOBILE_CODE_AT_SIGNUP === "on",
+  mobileCodeAtSignup: () => ["on", "true", "yes", "1"].includes((process.env.MOBILE_CODE_AT_SIGNUP ?? "").trim().replace(/^["']|["']$/g, "").toLowerCase()),
 };

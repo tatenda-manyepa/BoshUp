@@ -73,10 +73,17 @@ export function BusinessChecks({
   return (
     <div className="space-y-6">
       <h2 className="h1 text-2xl">A couple of quick checks</h2>
-      <p className="-mt-4 text-sm text-muted">They keep BoshUp! trusted by customers. Nobody else sees your mobile.</p>
+      <p className="-mt-4 text-sm text-muted">
+        {mobileCode
+          ? "Both are required. They keep BoshUp! trusted by customers. Nobody else sees your mobile."
+          : "They keep BoshUp! trusted by customers. Nobody else sees your mobile."}
+      </p>
 
       <div>
-        <label className="label" htmlFor="om">Your mobile</label>
+        <label className="label flex items-center gap-2" htmlFor="om">
+          Your mobile
+          {mobileCode && !value.mobileVerified && <span className="chip bg-sun-50 py-0.5 text-xs text-amber-900 ring-1 ring-sun-500/50">Required</span>}
+        </label>
         {value.mobileVerified ? (
           <p className="flex animate-rise items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
             <span aria-hidden="true">✓</span> {value.ownerMobile} confirmed
@@ -102,7 +109,13 @@ export function BusinessChecks({
                 </button>
               )}
             </div>
-            <p className="hint">BoshUp! texts you here when a booking needs you.</p>
+            <p className="hint">
+              {mobileCode
+                ? codeSent
+                  ? "Enter the 6-digit code we texted you, then press Confirm."
+                  : "We'll text you a 6-digit code to confirm it's yours. You need it to carry on."
+                : "BoshUp! texts you here when a booking needs you."}
+            </p>
             {mobileCode && codeSent && (
               <div className="mt-3 flex animate-rise gap-2">
                 <input
