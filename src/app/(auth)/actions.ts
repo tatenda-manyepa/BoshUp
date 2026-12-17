@@ -4,7 +4,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
-export type AuthState = { error?: string; message?: string; existing?: boolean; email?: string };
+export type AuthState = { error?: string; message?: string; existing?: boolean; email?: string; expired?: boolean; reset?: boolean };
 
 const Credentials = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -21,7 +21,7 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: "That email and password don't match. Try again or reset your password." };
+  if (error) return { error: "That email and password don't match. Try again, or reset your password.", reset: true };
   redirect(safeNext(formData.get("next"), "/app"));
 }
 
@@ -44,6 +44,46 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   }
   if (data.session) redirect("/onboarding");
   return { message: "Nearly there. We've emailed you a link to confirm your address, then you can set up BoshUp!.", email: parsed.data.email };
+}
+
+const ResetEmail = z.object({ email: z.string().trim().email("Enter a valid email address.") });
+const NewPassword = z
+  .object({
+    password: z.string().min(8, "Use at least 8 characters for your password."),
+    confirm: z.string(),
+  })
+  .refine((v) => v.password === v.confirm, { message: "The two passwords don't match.", path: ["confirm"] });
+
+/** Emails a link that brings the person back to choose a new password. */
+export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const parsed = ResetEmail.safeParse({ email: formData.get("email") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const supabase = await createClient();
+  const next = encodeURIComponent("/?auth=reset");
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo: `${env.appUrl()}/auth/callback?next=${next}`,
+  });
+  // Rate limits are worth saying; anything else gets the same answer, so
+  // nobody can use this form to find out who has an account.
+  if (error && /rate limit|too many|seconds/i.test(error.message)) {
+    return { error: "Too many tries. Wait a minute, then ask for a new link." };
+  }
+  return { message: "sent", email: parsed.data.email };
+}
+
+/** Saves the new password for the person who opened the reset link. */
+export async function updatePassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const parsed = NewPassword.safeParse({ password: formData.get("password"), confirm: formData.get("confirm") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) return { error: "This reset link has expired. Ask for a new one.", expired: true };
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    if (/different from the old|same/i.test(error.message)) return { error: "Choose a password you haven't used before." };
+    return { error: error.message };
+  }
+  redirect("/app");
 }
 
 export async function signOut() {

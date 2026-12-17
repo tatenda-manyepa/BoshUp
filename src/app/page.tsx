@@ -3,8 +3,22 @@ import { Logo } from "@/components/ui";
 import { AuthForm } from "./(auth)/auth-form";
 import { signIn, signUp } from "./(auth)/actions";
 import { HeroVideos } from "./(auth)/hero-videos";
+import { ForgotPasswordForm, NewPasswordForm, ResetLinkExpired } from "./(auth)/password-forms";
+import { createClient } from "@/lib/supabase/server";
 
 type Mode = "signup" | "login";
+const MODES = ["signup", "login", "forgot", "reset"] as const;
+
+/** True when the reset link has signed the person in, so they can set a new password. */
+async function hasSession() {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    return Boolean(data?.claims);
+  } catch {
+    return false;
+  }
+}
 
 function safeNext(value: unknown) {
   return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : undefined;
@@ -14,7 +28,9 @@ function safeNext(value: unknown) {
 // Only after picking one does the visitor see the email and password fields.
 export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
-  const mode: Mode | null = params.auth === "signup" || params.auth === "login" ? params.auth : null;
+  const view = MODES.find((m) => m === params.auth) ?? null;
+  // The tabs: "Forgot password?" sits under the Log in tab.
+  const mode: Mode | null = view === "signup" ? "signup" : view === "login" || view === "forgot" ? "login" : null;
   const next = safeNext(params.next);
   const href = (m: Mode) => `/?auth=${m}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
 
@@ -37,7 +53,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
       <section className="relative z-10 -mt-8 flex flex-col items-center justify-center px-4 pb-10 md:mt-0 md:py-10">
         <div className="card w-full max-w-sm animate-rise p-7">
-          {mode ? (
+          {view === "reset" ? (
+            (await hasSession()) ? <NewPasswordForm /> : <ResetLinkExpired />
+          ) : mode ? (
             <>
               <div className="mb-5 grid grid-cols-2 rounded-full bg-brand-50 p-1 text-sm font-semibold" role="tablist" aria-label="Start free trial or log in">
                 {(["signup", "login"] as const).map((m) => (
@@ -54,7 +72,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   </Link>
                 ))}
               </div>
-              <AuthForm key={mode} mode={mode} action={mode === "signup" ? signUp : signIn} next={mode === "login" ? next : undefined} />
+              {view === "forgot" ? (
+                <ForgotPasswordForm />
+              ) : (
+                <AuthForm key={mode} mode={mode} action={mode === "signup" ? signUp : signIn} next={mode === "login" ? next : undefined} />
+              )}
             </>
           ) : (
             <>

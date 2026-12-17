@@ -62,7 +62,14 @@ function AuthFormInner({
         <input className="input" id="email" name="email" type="email" autoComplete="email" required />
       </div>
       <div>
-        <label className="label" htmlFor="password">Password</label>
+        <div className="flex items-baseline justify-between">
+          <label className="label" htmlFor="password">Password</label>
+          {!isSignup && (
+            <Link className="text-sm font-semibold text-muted underline-offset-2 transition duration-200 hover:text-ink hover:underline" href="/?auth=forgot" scroll={false}>
+              Forgot password?
+            </Link>
+          )}
+        </div>
         <input
           className="input"
           id="password"
@@ -77,6 +84,14 @@ function AuthFormInner({
       {state.error && (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
           {state.error}
+          {state.reset && (
+            <>
+              {" "}
+              <Link className="font-semibold underline underline-offset-2" href="/?auth=forgot" scroll={false}>
+                Reset password
+              </Link>
+            </>
+          )}
           {state.existing && (
             <>
               {" "}
