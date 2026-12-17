@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runAgent } from "@/lib/agent/run";
 import type { Channel, Conversation, Customer } from "@/lib/types";
 import { GraphError, sendText } from "@/lib/whatsapp/api";
+import { whatsappSwitchedOff } from "@/lib/plans";
 
 export type InboundInput = {
   businessId: string;
@@ -130,10 +131,15 @@ export async function deliver(
     if (!inServiceWindow(conversation)) {
       return { ok: false, error: "More than 24 hours since the customer's last message, so WhatsApp only allows approved templates." };
     }
-    const [{ data: account }, { data: secret }] = await Promise.all([
+    const [{ data: account }, { data: secret }, { data: business }] = await Promise.all([
       db.from("whatsapp_accounts").select("phone_number_id").eq("business_id", conversation.business_id).maybeSingle(),
       db.from("whatsapp_secrets").select("access_token").eq("business_id", conversation.business_id).maybeSingle(),
+      db.from("businesses").select("whatsapp_off_at, suspended_at").eq("id", conversation.business_id).maybeSingle(),
     ]);
+    // KAI-TEQ's switch: nothing goes out on this number until it's switched back on.
+    if (business && whatsappSwitchedOff(business)) {
+      return { ok: false, error: "BoshUp! is switched off on this WhatsApp number. Email hello@kai-teq.com for help." };
+    }
     if (!account || !secret) return { ok: false, error: "WhatsApp isn't connected." };
     try {
       const waId = await sendText(account.phone_number_id, secret.access_token, conversation.external_id, body);

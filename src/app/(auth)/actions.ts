@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 
 export type AuthState = { error?: string; message?: string; existing?: boolean; email?: string; expired?: boolean; reset?: boolean };
 
@@ -28,10 +29,15 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const parsed = Credentials.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (formData.get("terms") !== "on") return { error: "Please agree to the terms of service and privacy policy to carry on." };
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     ...parsed.data,
-    options: { emailRedirectTo: `${env.appUrl()}/auth/callback?next=/onboarding` },
+    options: {
+      emailRedirectTo: `${env.appUrl()}/auth/callback?next=/onboarding`,
+      // A record of what they agreed to, and when (kept on the login).
+      data: { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, terms_accepted_at: new Date().toISOString() },
+    },
   });
   if (error) {
     if (/already registered|already exists/i.test(error.message)) return { error: "You already have a BoshUp! account with this email.", existing: true };

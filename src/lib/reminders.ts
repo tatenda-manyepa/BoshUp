@@ -16,7 +16,7 @@ type Row = ReminderBooking & {
   conversation_id: string | null;
   customers: { name: string | null; phone: string | null; wa_id: string | null } | null;
   services: { name: string } | null;
-  businesses: { name: string; owner_name: string | null; timezone: string; business_type: string; reminders_enabled: boolean; reminder_note: string | null; plan: Plan; created_at: string; subscription_status: string | null } | null;
+  businesses: { name: string; owner_name: string | null; timezone: string; business_type: string; reminders_enabled: boolean; reminder_note: string | null; plan: Plan; created_at: string; subscription_status: string | null; whatsapp_off_at: string | null; suspended_at: string | null } | null;
 };
 
 export type ReminderRun = { checked: number; sent: number; skipped: number; failed: number };
@@ -32,7 +32,7 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
   const { data, error } = await db
     .from("bookings")
     .select(
-      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id), services(name), businesses(name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status)",
+      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id), services(name), businesses(name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status, whatsapp_off_at, suspended_at)",
     )
     .eq("status", "confirmed")
     .neq("source", "test")
@@ -54,7 +54,7 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
     run.checked++;
     const biz = b.businesses;
     if (!biz || !isReminderDue(b, biz.timezone, now)) continue;
-    // No plan: hold the reminder (not marked) in case they pick one before it's too late.
+    // No plan, or switched off by KAI-TEQ: hold the reminder (not marked) in case they pick one before it's too late.
     if (!canAnswerCustomers(biz, now)) {
       run.skipped++;
       continue;

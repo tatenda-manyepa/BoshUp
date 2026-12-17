@@ -63,7 +63,24 @@ export type Access =
   | { state: "paid"; plan: PaidPlan; pastDue: boolean }
   | { state: "ended"; reason: "trial_over" | "cancelled" };
 
-type BillingFields = { plan: Plan; created_at: string; subscription_status?: string | null };
+type BillingFields = {
+  plan: Plan;
+  created_at: string;
+  subscription_status?: string | null;
+  /** Set only by KAI-TEQ (migration 0006). */
+  whatsapp_off_at?: string | null;
+  suspended_at?: string | null;
+};
+
+/** KAI-TEQ has suspended the whole account (terms of service). */
+export function isSuspended(b: Pick<BillingFields, "suspended_at">): boolean {
+  return Boolean(b.suspended_at);
+}
+
+/** KAI-TEQ has switched off BoshUp! on this business's WhatsApp (or suspended it). */
+export function whatsappSwitchedOff(b: Pick<BillingFields, "whatsapp_off_at" | "suspended_at">): boolean {
+  return Boolean(b.whatsapp_off_at || b.suspended_at);
+}
 
 /**
  * Can this business use BoshUp!? The 7-day trial counts from sign-up. Once it
@@ -81,8 +98,12 @@ export function access(b: BillingFields, now = new Date()): Access {
   return { state: "trial", daysLeft: Math.ceil(msLeft / 86_400_000), endsAt };
 }
 
-/** BoshUp! answers customers and sends reminders only while this is true. */
+/**
+ * BoshUp! answers customers and sends reminders only while this is true:
+ * the business has a trial or plan, and KAI-TEQ hasn't switched it off.
+ */
 export function canAnswerCustomers(b: BillingFields, now = new Date()): boolean {
+  if (whatsappSwitchedOff(b)) return false;
   return access(b, now).state !== "ended";
 }
 

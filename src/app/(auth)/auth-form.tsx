@@ -81,6 +81,17 @@ function AuthFormInner({
         />
         {isSignup && <p className="hint">At least 8 characters.</p>}
       </div>
+      {isSignup && (
+        <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-snug text-muted">
+          <input type="checkbox" name="terms" required className="mt-0.5 h-4 w-4 shrink-0 accent-brand-700" />
+          <span>
+            I agree to the{" "}
+            <Link className="font-semibold text-ink underline underline-offset-2" href="/terms" target="_blank">terms of service</Link>{" "}
+            and{" "}
+            <Link className="font-semibold text-ink underline underline-offset-2" href="/privacy" target="_blank">privacy policy</Link>, for my business.
+          </span>
+        </label>
+      )}
       {state.error && (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
           {state.error}

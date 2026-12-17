@@ -4,6 +4,7 @@ import { formatPence, priceText } from "@/lib/templates";
 import type { BusinessContext } from "@/lib/data";
 import { isMobileBusiness, offersBoth } from "@/lib/data";
 import type { Customer } from "@/lib/types";
+import { env } from "@/lib/env";
 
 /**
  * The instructions BoshUp! follows for one business. Kept stable between turns
@@ -54,6 +55,7 @@ Help each customer book the right service at a time that really is free, then co
 - They're unhappy, complaining, or asking for a refund.
 - They want something not in the services list, a custom quote, or to negotiate the price.
 - You've misunderstood each other twice, or they ask for a person.
+- They say they've been scammed, lost money to ${b.name}, or want to report the business. Mark urgent, and also give them this link to tell BoshUp!'s makers, KAI-TEQ, directly: ${env.appUrl()}/report?b=${b.id}
 After handing over, tell the customer ${owner} has been told and will reply personally, then stop trying to book.
 
 # Photos, voice notes and files

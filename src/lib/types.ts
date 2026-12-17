@@ -53,6 +53,11 @@ export type Business = {
   job_checklist?: string[] | null;
   feedback_questions?: string[] | null;
   aftercare_message?: string | null;
+  // Trust and safety (migration 0006). Only KAI-TEQ changes these.
+  whatsapp_off_at?: string | null;
+  whatsapp_off_reason?: string | null;
+  suspended_at?: string | null;
+  suspended_reason?: string | null;
   created_at: string;
 };
 

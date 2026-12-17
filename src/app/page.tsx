@@ -5,6 +5,7 @@ import { signIn, signUp } from "./(auth)/actions";
 import { HeroVideos } from "./(auth)/hero-videos";
 import { ForgotPasswordForm, NewPasswordForm, ResetLinkExpired } from "./(auth)/password-forms";
 import { createClient } from "@/lib/supabase/server";
+import { LegalFooter } from "@/components/legal-footer";
 
 type Mode = "signup" | "login";
 const MODES = ["signup", "login", "forgot", "reset"] as const;
@@ -93,6 +94,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             </>
           )}
         </div>
+        <LegalFooter className="mt-6" />
       </section>
     </main>
   );

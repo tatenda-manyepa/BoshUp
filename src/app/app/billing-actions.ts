@@ -2,13 +2,14 @@
 import { redirect } from "next/navigation";
 import { requireBusiness } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { isPaidPlan } from "@/lib/plans";
+import { isPaidPlan, isSuspended } from "@/lib/plans";
 import { billingPortalUrl, startCheckout } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Pick a plan: off to Stripe Checkout, or to Stripe's billing page if they already pay. */
 export async function choosePlan(form: FormData) {
   const { business, email } = await requireBusiness();
+  if (isSuspended(business)) redirect("/app");
   const plan = form.get("plan");
   if (!isPaidPlan(plan)) redirect("/app/settings/billing?error=plan");
   if (!env.stripeConfigured()) redirect("/app/settings/billing?error=not_ready");

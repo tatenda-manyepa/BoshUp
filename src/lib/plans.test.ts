@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { access, canAnswerCustomers, planForSubscription, planFromLookupKey, priceLookupKey, PLANS } from "./plans";
+import { access, canAnswerCustomers, isSuspended, planForSubscription, planFromLookupKey, priceLookupKey, PLANS } from "./plans";
 import { verifyStripeSignature } from "./stripe";
 
 const signedUp = "2027-01-01T09:00:00Z";
@@ -38,6 +38,14 @@ describe("access", () => {
     expect(access({ plan: "starter", created_at: signedUp, subscription_status: "active" }, day(40))).toEqual({ state: "paid", plan: "starter", pastDue: false });
     expect(access({ plan: "pro", created_at: signedUp, subscription_status: "past_due" }, day(40))).toMatchObject({ pastDue: true });
     expect(canAnswerCustomers({ plan: "cancelled", created_at: signedUp }, day(2))).toBe(false);
+  });
+
+  it("stops answering the moment KAI-TEQ switches WhatsApp off or suspends", () => {
+    const paying = { plan: "growth" as const, created_at: signedUp, subscription_status: "active" };
+    expect(canAnswerCustomers(paying, day(40))).toBe(true);
+    expect(canAnswerCustomers({ ...paying, whatsapp_off_at: day(39).toISOString() }, day(40))).toBe(false);
+    expect(canAnswerCustomers({ ...trial, suspended_at: day(1).toISOString() }, day(2))).toBe(false);
+    expect(isSuspended({ suspended_at: null })).toBe(false);
   });
 
   it("maps Stripe subscription states to plans", () => {
