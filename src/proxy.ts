@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-// Keeps the Supabase session fresh and sends signed-out visitors of /app to /login.
+// Keeps the Supabase session fresh and sends signed-out visitors of /app to the log in form.
 // This is an optimistic check only; every page and action checks again on the server.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -28,7 +28,9 @@ export async function proxy(request: NextRequest) {
 
   if (!signedIn && (path.startsWith("/app") || path.startsWith("/onboarding"))) {
     const login = request.nextUrl.clone();
-    login.pathname = "/login";
+    login.pathname = "/";
+    login.search = "";
+    login.searchParams.set("auth", "login");
     login.searchParams.set("next", path);
     return NextResponse.redirect(login);
   }

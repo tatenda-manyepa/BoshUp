@@ -4,7 +4,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
-export type AuthState = { error?: string; message?: string; existing?: boolean };
+export type AuthState = { error?: string; message?: string; existing?: boolean; email?: string };
 
 const Credentials = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -43,11 +43,11 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     return { error: "You already have a BoshUp! account with this email.", existing: true };
   }
   if (data.session) redirect("/onboarding");
-  return { message: "Nearly there. We've emailed you a link to confirm your address, then you can set up BoshUp!." };
+  return { message: "Nearly there. We've emailed you a link to confirm your address, then you can set up BoshUp!.", email: parsed.data.email };
 }
 
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/login");
+  redirect("/?auth=login");
 }

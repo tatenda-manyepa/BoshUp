@@ -1,17 +1,6 @@
-import type { Metadata } from "next";
-import { AuthForm } from "../auth-form";
-import { signUp } from "../actions";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Start your 7-day free trial" };
-
+// Sign-up now lives on the landing page. Old links to /signup land there.
 export default function SignupPage() {
-  return (
-    <>
-      <h1 className="h1 mb-1 text-2xl">Start your 7-day free trial</h1>
-      <p className="mb-5 text-sm text-muted">
-        Free for 7 days. No card needed.
-      </p>
-      <AuthForm mode="signup" action={signUp} />
-    </>
-  );
+  redirect("/?auth=signup");
 }

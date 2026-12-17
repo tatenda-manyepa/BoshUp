@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Business } from "@/lib/types";
 
-/** The signed-in user, verified on the server. Sends visitors to /login. */
+/** The signed-in user, verified on the server. Sends visitors to the log in form. */
 export const requireUser = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
-  if (!claims?.sub) redirect("/login");
+  if (!claims?.sub) redirect("/?auth=login");
   return { supabase, userId: claims.sub as string, email: (claims.email as string | undefined) ?? "" };
 });
 

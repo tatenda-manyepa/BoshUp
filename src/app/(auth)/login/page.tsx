@@ -1,16 +1,9 @@
-import type { Metadata } from "next";
-import { AuthForm } from "../auth-form";
-import { signIn } from "../actions";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Log in" };
-
+// Logging in now lives on the landing page. Old links to /login land there,
+// keeping where the visitor was heading.
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
-  return (
-    <>
-      <h1 className="h1 mb-1 text-2xl">Welcome back</h1>
-      <p className="mb-5 text-sm text-muted">Log in to see what BoshUp! has booked.</p>
-      <AuthForm mode="login" action={signIn} next={typeof next === "string" ? next : undefined} />
-    </>
-  );
+  const safe = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "";
+  redirect(safe ? `/?auth=login&next=${encodeURIComponent(safe)}` : "/?auth=login");
 }
