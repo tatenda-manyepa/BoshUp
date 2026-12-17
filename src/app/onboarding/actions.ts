@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { companyCanTrade, getCompany, normaliseCompanyNumber, searchCompanies, type CompanyMatch } from "@/lib/companies-house";
 import { env } from "@/lib/env";
-import { lookupPostcode, normalisePostcode } from "@/lib/geo";
+import { checkPostcode as checkPostcodeOnline, normalisePostcode } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { tradeDefaults } from "@/lib/trade-defaults";
 
@@ -57,8 +57,9 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const s = parsed.data;
 
-  const ownerMobile = s.ownerMobile ? toE164(s.ownerMobile) : null;
-  if (s.ownerMobile && !ownerMobile) return { error: "That mobile number doesn't look right. Try 07… or +44…" };
+  if (!s.ownerMobile) return { error: "Add your mobile." };
+  const ownerMobile = toE164(s.ownerMobile);
+  if (!ownerMobile) return { error: "That mobile number doesn't look right. Try 07… or +44…" };
 
   // Business checks: a code to the owner's mobile, and Companies House for limited companies.
   let mobileVerifiedAt: string | null = null;
@@ -71,25 +72,23 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
   if (s.legalType === "limited") {
     const number = normaliseCompanyNumber(s.companyNumber);
     if (!number) return { error: "Find your company on Companies House, or pick sole trader." };
-    if (env.companiesHouseKey()) {
-      company = await getCompany(number).catch(() => null);
-      if (!company) return { error: "We couldn't find that company on Companies House. Check the number and try again." };
-      if (!companyCanTrade(company.status)) return { error: `Companies House lists ${company.name} as ${company.status.replace(/-/g, " ")}, so it can't be used to sign up.` };
-    } else {
-      company = { number, name: s.businessName, status: "unchecked", address: "", created: null };
-    }
+    // Limited companies must be a real, trading company on Companies House. No key, no unchecked sign-ups.
+    if (!env.companiesHouseKey()) return { error: "We can't check companies on Companies House just now. Please try again later." };
+    company = await getCompany(number).catch(() => null);
+    if (!company) return { error: "We couldn't find that company on Companies House. Check the number and try again." };
+    if (!companyCanTrade(company.status)) return { error: `Companies House lists ${company.name} as ${company.status.replace(/-/g, " ")}, so it can't be used to sign up.` };
   }
   const words = tradeDefaults(s.businessType);
   if (s.hours.some((h) => h.end <= h.start)) return { error: "Each day's finish time must be after its start time." };
 
-  let home: { lat: number; lng: number; postcode: string } | null = null;
-  if (s.postcode) {
-    const pc = normalisePostcode(s.postcode);
-    if (!pc) return { error: "That postcode doesn't look right. Use the full postcode, e.g. M1 1AE." };
-    home = (await lookupPostcode(pc)) ?? { lat: NaN, lng: NaN, postcode: pc };
-  }
+  // Every business gives a real UK postcode: it's checked against Royal Mail's list via postcodes.io.
+  if (!s.postcode) return { error: "Add your business postcode." };
+  const pc = normalisePostcode(s.postcode);
+  if (!pc) return { error: "That postcode doesn't look right. Use the full postcode, e.g. M1 1AE." };
+  const found = await checkPostcodeOnline(pc);
+  if (found.status === "not_found") return { error: `We can't find ${pc}. Check your postcode and try again.` };
+  const home = found.status === "found" ? found : { lat: NaN, lng: NaN, postcode: pc };
   const mobile = s.workMode !== "premises";
-  if (mobile && !home) return { error: "Add your base postcode so BoshUp! knows which areas you cover." };
 
   // The user is verified above; the secret key lets us create the business and
   // its starter data in one go (RLS would need the membership row first).
@@ -122,9 +121,9 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
       job_checklist: words.checklist,
       feedback_questions: words.feedbackQuestions,
       aftercare_message: words.aftercare,
-      home_postcode: home?.postcode ?? null,
-      home_lat: home && !Number.isNaN(home.lat) ? home.lat : null,
-      home_lng: home && !Number.isNaN(home.lng) ? home.lng : null,
+      home_postcode: home.postcode,
+      home_lat: Number.isNaN(home.lat) ? null : home.lat,
+      home_lng: Number.isNaN(home.lng) ? null : home.lng,
       travel_radius_miles: mobile ? s.travelRadiusMiles : 0,
       booking_mode: s.bookingMode,
       onboarding_complete: true,
@@ -173,6 +172,16 @@ async function mobileVerifiedFor(e164: string): Promise<string | null> {
 }
 
 export type CodeResult = { ok: true; verified?: boolean } | { ok: false; error: string };
+
+/** Checks the postcode on the "About you" step, so a typo is caught straight away. */
+export async function checkPostcode(postcode: string): Promise<{ ok: true; postcode: string } | { ok: false; error: string }> {
+  await requireUser();
+  const pc = normalisePostcode(postcode);
+  if (!pc) return { ok: false, error: "That postcode doesn't look right. Use the full postcode, e.g. M1 1AE." };
+  const r = await checkPostcodeOnline(pc);
+  if (r.status === "not_found") return { ok: false, error: `We can't find ${pc}. Check your postcode and try again.` };
+  return { ok: true, postcode: r.status === "found" ? r.postcode : pc };
+}
 
 /** Text a 6-digit code to the owner's mobile (Supabase Auth sends it by SMS). */
 export async function sendMobileCode(mobile: string): Promise<CodeResult> {

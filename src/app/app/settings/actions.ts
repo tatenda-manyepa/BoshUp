@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireBusiness } from "@/lib/auth";
-import { lookupPostcode, normalisePostcode } from "@/lib/geo";
+import { checkPostcode, normalisePostcode } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveConnection } from "@/lib/whatsapp/connection";
 import { getNumberInfo, subscribeApp } from "@/lib/whatsapp/api";
@@ -61,12 +61,13 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
     const pc = normalisePostcode(g.home_postcode);
     if (!pc) return { ok: false, error: "That postcode doesn't look right." };
     if (pc !== business.home_postcode || business.home_lat == null) {
-      const found = await lookupPostcode(pc);
-      Object.assign(update, { home_postcode: pc, home_lat: found?.lat ?? null, home_lng: found?.lng ?? null });
+      const found = await checkPostcode(pc);
+      if (found.status === "not_found") return { ok: false, error: `We can't find ${pc}. Check your postcode and try again.` };
+      const ok = found.status === "found";
+      Object.assign(update, { home_postcode: ok ? found.postcode : pc, home_lat: ok ? found.lat : null, home_lng: ok ? found.lng : null });
     }
   } else {
-    if (g.work_mode !== "premises") return { ok: false, error: "Add your base postcode so BoshUp! knows which areas you cover." };
-    Object.assign(update, { home_postcode: null, home_lat: null, home_lng: null });
+    return { ok: false, error: g.work_mode !== "premises" ? "Add your base postcode so BoshUp! knows which areas you cover." : "Add your business postcode." };
   }
   if (g.work_mode !== "premises" && g.travel_radius_miles < 1) return { ok: false, error: "Set how far you'll travel (at least 1 mile)." };
   const { error } = await supabase.from("businesses").update(update).eq("id", business.id);

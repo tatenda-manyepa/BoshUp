@@ -4,7 +4,7 @@ import { formatPence, getTemplate, type BusinessTemplate } from "@/lib/templates
 import type { Trade } from "@/lib/trades";
 import { BusinessChecks, type ChecksState } from "./business-checks";
 import { TradePicker } from "./trade-picker";
-import { completeSetup, type SetupInput } from "./actions";
+import { checkPostcode, completeSetup, type SetupInput } from "./actions";
 
 type ServiceDraft = SetupInput["services"][number];
 type DayDraft = { weekday: number; on: boolean; start: string; end: string };
@@ -100,12 +100,12 @@ export function Wizard({
     if (step === 1) {
       if (businessName.trim().length < 2) return "Add your business name.";
       if (!ownerName.trim()) return "Add your first name.";
-      if (mobile && !postcode.trim()) return "Add the postcode you work from.";
+      if (!postcode.trim()) return mobile ? "Add the postcode you work from." : "Add your business postcode.";
     }
     if (step === 2) {
       if (mobileCode && !checks.mobileVerified) return "Confirm your mobile with the code we text you.";
-      if (!mobileCode && checks.ownerMobile.trim() && checks.ownerMobile.replace(/\D/g, "").length < 10) return "That mobile number doesn't look right.";
-      if (checks.legalType === "limited" && !checks.company && !(checks.companyNumber.trim() && !companyLookup)) return "Find your company, or pick sole trader or partnership.";
+      if (!mobileCode && checks.ownerMobile.replace(/\D/g, "").length < 10) return checks.ownerMobile.trim() ? "That mobile number doesn't look right." : "Add your mobile.";
+      if (checks.legalType === "limited" && !checks.company) return "Find your company on Companies House, or pick sole trader or partnership.";
     }
     if (step === 3 && !services.some((s) => s.name.trim())) return "Add at least one service.";
     if (step === 4 && !days.some((d) => d.on)) return "Pick at least one working day.";
@@ -118,7 +118,15 @@ export function Wizard({
   function next() {
     const problem = canContinue();
     setError(problem);
-    if (!problem) setStep((s) => s + 1);
+    if (problem) return;
+    if (step !== 1) return setStep((s) => s + 1);
+    // Check the postcode is real before moving on.
+    startTransition(async () => {
+      const r = await checkPostcode(postcode);
+      if (!r.ok) return setError(r.error);
+      setPostcode(r.postcode);
+      setStep((s) => s + 1);
+    });
   }
 
   function finish() {
@@ -211,7 +219,7 @@ export function Wizard({
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="label" htmlFor="pc">{workMode === "both" ? "Your business postcode" : mobile ? "Postcode you work from" : "Business postcode (optional)"}</label>
+                <label className="label" htmlFor="pc">{workMode === "both" ? "Your business postcode" : mobile ? "Postcode you work from" : "Business postcode"}</label>
                 <input id="pc" className="input uppercase" value={postcode} onChange={(e) => setPostcode(e.target.value)} placeholder="e.g. M1 1AE" />
               </div>
               {mobile && (
@@ -337,8 +345,8 @@ export function Wizard({
             {step < STEPS.length - 1 ? (
               <div className="flex items-center gap-3">
                 {mustConfirmMobile && <span className="hidden text-sm text-muted sm:inline">Confirm your mobile to carry on</span>}
-                <button type="button" className="btn-primary disabled:cursor-not-allowed disabled:opacity-50" onClick={next} disabled={mustConfirmMobile}>
-                  Continue
+                <button type="button" className="btn-primary disabled:cursor-not-allowed disabled:opacity-50" onClick={next} disabled={mustConfirmMobile || pending}>
+                  {pending ? "Checking…" : "Continue"}
                 </button>
               </div>
             ) : (

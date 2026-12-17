@@ -74,15 +74,13 @@ export function BusinessChecks({
     <div className="space-y-6">
       <h2 className="h1 text-2xl">A couple of quick checks</h2>
       <p className="-mt-4 text-sm text-muted">
-        {mobileCode
-          ? "Both are required. They keep BoshUp! trusted by customers. Nobody else sees your mobile."
-          : "They keep BoshUp! trusted by customers. Nobody else sees your mobile."}
+        Both are required. They keep BoshUp! trusted by customers. Nobody else sees your mobile.
       </p>
 
       <div>
         <label className="label flex items-center gap-2" htmlFor="om">
           Your mobile
-          {mobileCode && !value.mobileVerified && <span className="chip bg-sun-50 py-0.5 text-xs text-amber-900 ring-1 ring-sun-500/50">Required</span>}
+          {!value.mobileVerified && <span className="chip bg-sun-50 py-0.5 text-xs text-amber-900 ring-1 ring-sun-500/50">Required</span>}
         </label>
         {value.mobileVerified ? (
           <p className="flex animate-rise items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
@@ -211,10 +209,9 @@ export function BusinessChecks({
               )}
             </>
           ) : (
-            <>
-              <label className="label" htmlFor="cn">Company number</label>
-              <input id="cn" className="input max-w-xs uppercase" value={value.companyNumber} onChange={(e) => onChange({ companyNumber: e.target.value })} placeholder="e.g. 12345678" />
-            </>
+            <p className="rounded-xl bg-sun-50 px-3.5 py-2.5 text-sm text-amber-900">
+              We can&apos;t check companies on Companies House just now, so limited companies can&apos;t finish signing up. Please try again later.
+            </p>
           )}
         </div>
       )}

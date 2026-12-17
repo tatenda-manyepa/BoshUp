@@ -35,22 +35,38 @@ export function normalisePostcode(input: string): string | null {
   return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
 }
 
+export type PostcodeCheck =
+  | ({ status: "found" } & LatLng & { postcode: string })
+  | { status: "invalid" }
+  | { status: "not_found" }
+  | { status: "unavailable" };
+
 /**
- * Look up a full UK postcode with postcodes.io (free, no key).
- * Returns null if the postcode isn't found or the service is unreachable.
+ * Check a full UK postcode with postcodes.io (free, no key). "not_found" means
+ * Royal Mail doesn't list it; "unavailable" means the service didn't answer,
+ * so callers can let people carry on rather than block them.
  */
-export async function lookupPostcode(postcode: string): Promise<(LatLng & { postcode: string }) | null> {
+export async function checkPostcode(postcode: string): Promise<PostcodeCheck> {
   const pc = normalisePostcode(postcode);
-  if (!pc) return null;
+  if (!pc) return { status: "invalid" };
   try {
     const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(pc)}`, {
       signal: AbortSignal.timeout(4000),
     });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { result?: { latitude: number; longitude: number; postcode: string } };
-    if (!json.result) return null;
-    return { lat: json.result.latitude, lng: json.result.longitude, postcode: json.result.postcode };
+    if (res.status === 404) return { status: "not_found" };
+    if (!res.ok) return { status: "unavailable" };
+    const json = (await res.json()) as { result?: { latitude: number | null; longitude: number | null; postcode: string } };
+    if (!json.result) return { status: "not_found" };
+    // A few real postcodes (e.g. some PO boxes) have no coordinates.
+    if (json.result.latitude == null || json.result.longitude == null) return { status: "unavailable" };
+    return { status: "found", lat: json.result.latitude, lng: json.result.longitude, postcode: json.result.postcode };
   } catch {
-    return null;
+    return { status: "unavailable" };
   }
+}
+
+/** Look up a full UK postcode. Returns null if it isn't found or the service is unreachable. */
+export async function lookupPostcode(postcode: string): Promise<(LatLng & { postcode: string }) | null> {
+  const r = await checkPostcode(postcode);
+  return r.status === "found" ? { lat: r.lat, lng: r.lng, postcode: r.postcode } : null;
 }
