@@ -22,8 +22,16 @@ export default async function GeneralSettings() {
     <ActionForm action={saveGeneral} className="space-y-6">
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="h2 sm:col-span-2">Business</h2>
-        <label className="text-sm sm:col-span-2">Business name<input name="name" defaultValue={b.name} className="input mt-1" required /></label>
-        <label className="text-sm">Your first name<input name="owner_name" defaultValue={b.owner_name ?? ""} className="input mt-1" /></label>
+        <label className="text-sm sm:col-span-2">
+          Business name
+          <input name="name" defaultValue={b.name} className="input mt-1" required />
+          <span className="hint">Shown under the BoshUp! logo and to your customers.</span>
+        </label>
+        <label className="text-sm">
+          Your first name
+          <input name="owner_name" defaultValue={b.owner_name ?? ""} className="input mt-1" />
+          <span className="hint">How the app and Jo greet you, e.g. &ldquo;Evening, Sam.&rdquo;</span>
+        </label>
         <label className="text-sm">
           Your mobile (for alerts)
           <input name="owner_mobile" defaultValue={b.owner_mobile ?? ""} className="input mt-1" inputMode="tel" />

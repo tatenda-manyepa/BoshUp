@@ -80,7 +80,9 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
     (ask?: string) => {
       setOpen(true);
       if (ask) queued.current = ask;
-      if (!state) {
+      // Reload every time it opens, so changes made in Settings (your name,
+      // your assistant's name, new jobs) show straight away.
+      if (!state || !open) {
         start(async () => {
           const s = await load();
           if (s.allowed && queued.current) {
@@ -95,7 +97,7 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
         send(q);
       }
     },
-    [state, load, send],
+    [state, open, load, send],
   );
 
   // A tapped alert (e.g. the pre-job checklist) opens the app with ?jo=open.
