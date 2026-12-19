@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { requestPasswordReset, updatePassword } from "./actions";
+import { requestPasswordReset, updatePassword, verifyResetCode } from "./actions";
 
 /** Step 1: ask for the email, then show only "check your email". */
 export function ForgotPasswordForm() {
@@ -12,6 +12,8 @@ export function ForgotPasswordForm() {
 
 function ForgotInner({ onRestart }: { onRestart: () => void }) {
   const [state, formAction, pending] = useActionState(requestPasswordReset, {});
+
+  if (state.message === "texted") return <ResetCode phone={state.email ?? ""} onRestart={onRestart} />;
 
   if (state.message) {
     return (
@@ -35,17 +37,41 @@ function ForgotInner({ onRestart }: { onRestart: () => void }) {
     <form action={formAction} className="space-y-4">
       <div>
         <h2 className="h1 mb-1 text-2xl">Reset your password</h2>
-        <p className="text-sm text-muted">Enter your email and we&apos;ll send you a link to choose a new one.</p>
+        <p className="text-sm text-muted">Enter your email and we&apos;ll send you a link to choose a new one. Log in with your mobile? Enter that and we&apos;ll text you a code.</p>
       </div>
       <div>
-        <label className="label" htmlFor="email">Email</label>
-        <input className="input" id="email" name="email" type="email" autoComplete="email" required />
+        <label className="label" htmlFor="email">Email or mobile</label>
+        <input className="input" id="email" name="email" type="text" inputMode="email" autoComplete="username" required />
       </div>
       {state.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? "One moment…" : "Send reset link"}
         {!pending && <span aria-hidden="true">→</span>}
       </button>
+      <BackToLogin />
+    </form>
+  );
+}
+
+/** For mobile logins: the code we texted signs them in, then they choose a new password. */
+function ResetCode({ phone, onRestart }: { phone: string; onRestart: () => void }) {
+  const [state, formAction, pending] = useActionState(verifyResetCode, {});
+  return (
+    <form action={formAction} className="animate-rise space-y-4">
+      <div>
+        <h2 className="h1 mb-1 text-2xl">Check your texts</h2>
+        <p className="text-sm text-muted">
+          If <strong className="text-ink">{phone}</strong> has a BoshUp! login, we&apos;ve texted it a 6-digit code.
+        </p>
+      </div>
+      <input type="hidden" name="phone" value={phone} />
+      <div>
+        <label className="label" htmlFor="code">Code</label>
+        <input className="input text-center text-2xl tracking-[0.5em]" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required autoFocus />
+      </div>
+      {state.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
+      <button className="btn-primary w-full" disabled={pending}>{pending ? "Checking…" : "Carry on"}</button>
+      <button type="button" className="btn-secondary w-full" onClick={onRestart}>Send a new code</button>
       <BackToLogin />
     </form>
   );

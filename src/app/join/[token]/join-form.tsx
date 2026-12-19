@@ -39,9 +39,17 @@ export function JoinForm({ token, email, phone, name, business, smsOn }: { token
           }}
         >
           <div>
-            <label className="label" htmlFor="join-email">Your email</label>
-            <input className="input" id="join-email" type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={200} required />
-            <p className="hint">You&apos;ll log in with this. Change it if you&apos;d rather use another.</p>
+            <label className="label" htmlFor="join-email">Your email <span className="font-normal text-muted">(optional)</span></label>
+            <input
+              className="input"
+              id="join-email"
+              type="email"
+              autoComplete="email"
+              value={f.email}
+              onChange={(e) => setF({ ...f, email: e.target.value, channel: !e.target.value.trim() && smsOn ? "sms" : f.channel })}
+              maxLength={200}
+            />
+            <p className="hint">You can log in with your mobile or this email. No email? Leave it blank.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -62,7 +70,7 @@ export function JoinForm({ token, email, phone, name, business, smsOn }: { token
             <legend className="label">Send my code by</legend>
             <div className="mt-1 grid grid-cols-2 gap-2">
               {(["email", "sms"] as const).map((ch) => {
-                const off = ch === "sms" && !smsOn;
+                const off = (ch === "sms" && !smsOn) || (ch === "email" && !f.email.trim());
                 return (
                   <button
                     key={ch}
@@ -77,7 +85,7 @@ export function JoinForm({ token, email, phone, name, business, smsOn }: { token
                 );
               })}
             </div>
-            {!smsOn && <p className="hint">Codes by text are coming soon.</p>}
+            {!smsOn && <p className="hint">Codes by text are coming soon, so add your email for now.</p>}
           </fieldset>
           <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-snug text-muted">
             <input type="checkbox" checked={f.terms} onChange={(e) => setF({ ...f, terms: e.target.checked })} required className="mt-0.5 h-4 w-4 shrink-0 accent-brand-700" />

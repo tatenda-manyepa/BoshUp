@@ -58,8 +58,16 @@ function AuthFormInner({
       </div>
       {next && <input type="hidden" name="next" value={next} />}
       <div>
-        <label className="label" htmlFor="email">Email</label>
-        <input className="input" id="email" name="email" type="email" autoComplete="email" required />
+        <label className="label" htmlFor="email">{isSignup ? "Email" : "Email or mobile"}</label>
+        <input
+          className="input"
+          id="email"
+          name="email"
+          type={isSignup ? "email" : "text"}
+          inputMode="email"
+          autoComplete={isSignup ? "email" : "username"}
+          required
+        />
       </div>
       <div>
         <div className="flex items-baseline justify-between">

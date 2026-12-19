@@ -70,7 +70,12 @@ export async function acceptInvite(token: string): Promise<{ error: string }> {
 
 const Details = z.object({
   name: z.string().trim().min(1, "Add your first name.").max(40),
-  email: z.string().trim().toLowerCase().email("Enter your email address. You'll log in with it."),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200)
+    .refine((v) => !v || z.string().email().safeParse(v).success, "That email address doesn't look right."),
   phone: z.string().trim().min(1, "Add your mobile number.").max(20),
   password: z.string().min(8, "Use at least 8 characters for your password."),
   channel: z.enum(["email", "sms"]),
@@ -84,6 +89,7 @@ function check(input: DetailsInput): { error: string } | { d: z.infer<typeof Det
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const digits = waDigits(parsed.data.phone);
   if (!digits) return { error: "That mobile number doesn't look right. Try 07… or +44…" };
+  if (parsed.data.channel === "email" && !parsed.data.email) return { error: "Add your email, or get your code by text instead." };
   return { d: parsed.data, phone: `+${digits}` };
 }
 
@@ -136,17 +142,18 @@ export async function finishJoin(token: string, input: DetailsInput & { code: st
     return { ok: false, error: "That code isn't right. Check it and try again." };
   }
 
+  // They log in with their mobile, or their email if they gave one. The one
+  // the code went to is proven; the other came with the invite only they got.
   const { data: created, error } = await db.auth.admin.createUser({
-    email: c.d.email,
+    phone: c.phone,
+    phone_confirm: true,
+    ...(c.d.email ? { email: c.d.email, email_confirm: true } : {}),
     password: c.d.password,
-    // They log in with their email. It was either proven by the code, or
-    // came with the invite link only they were sent.
-    email_confirm: true,
     user_metadata: { name: c.d.name, mobile: c.phone, joined_with: c.d.channel, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, terms_accepted_at: new Date().toISOString() },
   });
   if (error || !created.user) {
     if (/already|registered|exists/i.test(error?.message ?? "")) {
-      return { ok: false, existing: true, error: `There's already a BoshUp! login for ${c.d.email}. Log in with it to join.` };
+      return { ok: false, existing: true, error: `There's already a BoshUp! login with that ${c.d.email ? "email or mobile" : "mobile"}. Log in with it to join.` };
     }
     return { ok: false, error: error?.message ?? "We couldn't make your login. Try again." };
   }
@@ -155,7 +162,7 @@ export async function finishJoin(token: string, input: DetailsInput & { code: st
   if (memberError) return { ok: false, error: memberError };
 
   const supabase = await createClient();
-  const { error: signInError } = await supabase.auth.signInWithPassword({ email: c.d.email, password: c.d.password });
+  const { error: signInError } = await supabase.auth.signInWithPassword({ phone: c.phone, password: c.d.password });
   if (signInError) redirect(`/?auth=login&next=${encodeURIComponent("/app?joined=1")}`);
   redirect("/app?joined=1");
 }

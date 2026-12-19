@@ -4,6 +4,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { waDigits } from "@/lib/team";
 
 export type AuthState = { error?: string; message?: string; existing?: boolean; email?: string; expired?: boolean; reset?: boolean };
 
@@ -17,10 +18,27 @@ function safeNext(next: FormDataEntryValue | null, fallback: string) {
   return value.startsWith("/") && !value.startsWith("//") ? value : fallback;
 }
 
+/** A UK or + mobile typed where an email could go, as +44…; null if it's not one. */
+function asPhone(value: FormDataEntryValue | null): string | null {
+  const v = typeof value === "string" ? value.trim() : "";
+  if (!v || v.includes("@")) return null;
+  const digits = waDigits(v);
+  return digits ? `+${digits}` : null;
+}
+
+/** Log in with email or mobile (team members can join without an email). */
 export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
-  const parsed = Credentials.safeParse({ email: formData.get("email"), password: formData.get("password") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
   const supabase = await createClient();
+  const phone = asPhone(formData.get("email"));
+  if (phone) {
+    const password = String(formData.get("password") ?? "");
+    if (password.length < 8) return { error: "Use at least 8 characters for your password." };
+    const { error } = await supabase.auth.signInWithPassword({ phone, password });
+    if (error) return { error: "That mobile and password don't match. Try again, or reset your password.", reset: true };
+    redirect(safeNext(formData.get("next"), "/app"));
+  }
+  const parsed = Credentials.safeParse({ email: formData.get("email"), password: formData.get("password") });
+  if (!parsed.success) return { error: /email/i.test(parsed.error.issues[0].message) ? "Enter your email or mobile number." : parsed.error.issues[0].message };
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) return { error: "That email and password don't match. Try again, or reset your password.", reset: true };
   redirect(safeNext(formData.get("next"), "/app"));
@@ -65,9 +83,16 @@ const NewPassword = z
 
 /** Emails a link that brings the person back to choose a new password. */
 export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
-  const parsed = ResetEmail.safeParse({ email: formData.get("email") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
   const supabase = await createClient();
+  // Logins made with a mobile get a code by text instead of an email link.
+  const phone = asPhone(formData.get("email"));
+  if (phone) {
+    const { error } = await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } });
+    if (error && /rate limit|too many|seconds/i.test(error.message)) return { error: "Too many tries. Wait a minute, then ask for a new code." };
+    return { message: "texted", email: phone };
+  }
+  const parsed = ResetEmail.safeParse({ email: formData.get("email") });
+  if (!parsed.success) return { error: "Enter your email or mobile number." };
   const next = encodeURIComponent("/?auth=reset");
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo: `${env.appUrl()}/auth/callback?next=${next}`,
@@ -78,6 +103,17 @@ export async function requestPasswordReset(_prev: AuthState, formData: FormData)
     return { error: "Too many tries. Wait a minute, then ask for a new link." };
   }
   return { message: "sent", email: parsed.data.email };
+}
+
+/** The texted code logs them in, then they choose a new password. */
+export async function verifyResetCode(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const phone = asPhone(formData.get("phone"));
+  const token = String(formData.get("code") ?? "").replace(/\D/g, "");
+  if (!phone || token.length !== 6) return { error: "Enter the 6-digit code we texted you.", message: "texted", email: phone ?? "" };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
+  if (error) return { error: "That code isn't right or has run out. Check it, or ask for a new one.", message: "texted", email: phone };
+  redirect("/?auth=reset");
 }
 
 /** Saves the new password for the person who opened the reset link. */

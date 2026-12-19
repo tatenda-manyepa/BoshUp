@@ -23,7 +23,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
     : { data: null };
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
-  const signedInAs = (claims?.claims?.email as string | undefined) ?? null;
+  const signedInAs = ((claims?.claims?.email as string | undefined) || (claims?.claims?.phone ? `+${String(claims.claims.phone).replace(/^\+/, "")}` : "")) || null;
   const state = invite ? inviteState(invite) : null;
   const next = encodeURIComponent(`/join/${token}`);
 
