@@ -5,12 +5,13 @@ import { assignBooking, passToOutside } from "../team-actions";
 type Member = { id: string; name: string };
 
 /** Pass a job to a team member or someone outside BoshUp!, or take it back. */
-export function PassOn({ id, members, current, isPassed }: { id: string; members: Member[]; current: string | null; isPassed: boolean }) {
+export function PassOn({ id, members, invited = [], current, isPassed }: { id: string; members: Member[]; invited?: string[]; current: string | null; isPassed: boolean }) {
   const [open, setOpen] = useState(false);
   const [outside, setOutside] = useState(false);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string; wa?: string | null } | null>(null);
-  const [sub, setSub] = useState({ sub_name: "", sub_phone: "", handoff_note: "" });
+  const [sub, setSub] = useState({ sub_name: "", sub_phone: "", sub_email: "", handoff_note: "" });
+  const canSend = Boolean(sub.sub_name.trim() && (sub.sub_phone.trim() || sub.sub_email.trim()));
 
   const assign = (memberId: string | null) =>
     start(async () => {
@@ -23,7 +24,12 @@ export function PassOn({ id, members, current, isPassed }: { id: string; members
     start(async () => {
       const r = await passToOutside(id, sub);
       if (!r.ok) return setMsg({ ok: false, text: r.error });
-      setMsg({ ok: true, text: `Ready. Send ${sub.sub_name} the link so they can say yes or no.`, wa: r.whatsapp });
+      const words = { whatsapp: "on WhatsApp", text: "by text", email: "by email" } as const;
+      const via = r.sentVia.map((v) => words[v]).join(" and ");
+      const text = via
+        ? `Sent to ${sub.sub_name} ${via}. You'll get an alert when they say yes or no.${r.whatsapp ? " You can also send it on WhatsApp yourself:" : ""}`
+        : `Saved. We couldn't send it automatically yet, so send ${sub.sub_name} the job yourself:`;
+      setMsg({ ok: true, text, wa: r.whatsapp });
       setOpen(false);
       setOutside(false);
     });
@@ -73,19 +79,27 @@ export function PassOn({ id, members, current, isPassed }: { id: string; members
                   Someone outside BoshUp!…
                 </button>
               </div>
-              {members.length <= 1 && <p className="mt-2 text-xs text-muted">Add people in Settings › Team to pass jobs to them.</p>}
+              {invited.map((n) => (
+                <p key={n} className="rounded-xl px-3 py-2 text-muted">
+                  {n} <span className="text-xs">· hasn&apos;t joined yet</span>
+                </p>
+              ))}
+              {members.length <= 1 && !invited.length && <p className="mt-2 text-xs text-muted">Add people in Settings › Team to pass jobs to them.</p>}
+              {invited.length > 0 && <p className="mt-2 text-xs text-muted">People show here to pick once they&apos;ve joined from their invite.</p>}
             </>
           ) : (
             <div className="grid gap-2">
               <p className="text-xs font-semibold text-muted">Pass to a subcontractor</p>
               <input className="input" placeholder="Their name" value={sub.sub_name} onChange={(e) => setSub({ ...sub, sub_name: e.target.value })} maxLength={60} />
-              <input className="input" placeholder="Their mobile (for WhatsApp)" inputMode="tel" value={sub.sub_phone} onChange={(e) => setSub({ ...sub, sub_phone: e.target.value })} maxLength={20} />
+              <input className="input" placeholder="Their mobile (for WhatsApp)" type="tel" inputMode="tel" autoComplete="off" value={sub.sub_phone} onChange={(e) => setSub({ ...sub, sub_phone: e.target.value })} maxLength={20} />
+              <input className="input" placeholder="Their email" type="email" inputMode="email" autoComplete="off" value={sub.sub_email} onChange={(e) => setSub({ ...sub, sub_email: e.target.value })} maxLength={200} />
+              <p className="-mt-1 text-xs text-muted">Add their mobile, their email or both. We send them the job.</p>
               <textarea className="input" rows={2} placeholder="Note for them (optional)" value={sub.handoff_note} onChange={(e) => setSub({ ...sub, handoff_note: e.target.value })} maxLength={500} />
-              <p className="text-xs text-muted">They get a link with the job details and a yes/no button. The customer&apos;s contact details show only once they say yes.</p>
+              <p className="text-xs text-muted">They get the job details and a yes/no button. The customer&apos;s contact details show only once they say yes.</p>
               <div className="flex justify-between gap-2">
                 <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setOutside(false)}>Back</button>
-                <button type="button" className="btn-primary px-3 py-1.5 text-xs" disabled={pending || !sub.sub_name.trim()} onClick={sendOutside}>
-                  {pending ? "Saving…" : "Pass it on"}
+                <button type="button" className="btn-primary px-3 py-1.5 text-xs" disabled={pending || !canSend} onClick={sendOutside}>
+                  {pending ? "Sending…" : "Send it to them"}
                 </button>
               </div>
             </div>

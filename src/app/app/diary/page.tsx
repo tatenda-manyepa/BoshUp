@@ -6,7 +6,7 @@ import { requireBusiness } from "@/lib/auth";
 import { fmtTime } from "@/lib/format";
 import { dayRoute } from "@/lib/route";
 import { CancelButton, RefundButton } from "../booking-actions";
-import { doerLabel } from "@/lib/team";
+import { doerLabel, inviteState } from "@/lib/team";
 import { NewBooking } from "./new-booking";
 import { PassOn } from "./pass-on";
 
@@ -49,11 +49,16 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
     .lt("starts_at", weekEnd.toUTC().toISO()!)
     .order("starts_at");
   if (!showCancelled) query = query.neq("status", "cancelled");
-  const [{ data: all }, { data: services }, { data: people }] = await Promise.all([
+  const [{ data: all }, { data: services }, { data: people }, { data: invites }] = await Promise.all([
     query.returns<Row[]>(),
     supabase.from("services").select("id, name").eq("business_id", business.id).eq("active", true).order("sort"),
     supabase.from("business_members").select("user_id, role, display_name").eq("business_id", business.id).order("created_at"),
+    // People invited who haven't joined yet (only the owner can see these).
+    isOwner
+      ? supabase.from("team_invites").select("email, phone, display_name, created_at, accepted_at, revoked_at").eq("business_id", business.id).is("accepted_at", null).is("revoked_at", null)
+      : Promise.resolve({ data: [] as { email: string | null; phone: string | null; display_name: string | null; created_at: string; accepted_at: string | null; revoked_at: string | null }[] }),
   ]);
+  const invited = (invites ?? []).filter((i) => inviteState(i) === "ok").map((i) => i.display_name || i.email || i.phone || "Someone");
   // Everyone on the team, owner first. The owner's own jobs have no one assigned.
   const team = (people ?? []).map((p) => ({ id: p.user_id as string, name: p.role === "owner" ? business.owner_name || "Me" : (p.display_name as string | null) || "Team member", owner: p.role === "owner" }));
   const names = Object.fromEntries(team.map((t) => [t.id, t.name]));
@@ -153,7 +158,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                       <div className="flex items-center gap-3">
                         {b.conversation_id && <Link className="link text-xs" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
                         {isOwner && ["pending", "confirmed"].includes(b.status) && (
-                          <PassOn id={b.id} members={team.map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
+                          <PassOn id={b.id} invited={invited} members={team.map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
                         )}
                         {isOwner && b.deposit_status === "paid" && <RefundButton id={b.id} />}
                         {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} />}

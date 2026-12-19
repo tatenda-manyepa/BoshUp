@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
+import { smsConfigured } from "@/lib/sms";
 import { hasTeam, inviteState, MAX_TEAM } from "@/lib/team";
 import { InviteForm, RemoveMember, RevokeInvite } from "./team-client";
 
@@ -11,8 +12,8 @@ export default async function TeamPage() {
   const { supabase, business } = await requireOwner();
   const allowed = hasTeam(business);
   const [{ data: members }, { data: invites }] = await Promise.all([
-    supabase.from("business_members").select("user_id, role, display_name, created_at").eq("business_id", business.id).order("created_at"),
-    supabase.from("team_invites").select("id, email, display_name, created_at, accepted_at, revoked_at").eq("business_id", business.id).is("accepted_at", null).is("revoked_at", null).order("created_at", { ascending: false }),
+    supabase.from("business_members").select("user_id, role, display_name, phone, created_at").eq("business_id", business.id).order("created_at"),
+    supabase.from("team_invites").select("id, email, phone, display_name, created_at, accepted_at, revoked_at").eq("business_id", business.id).is("accepted_at", null).is("revoked_at", null).order("created_at", { ascending: false }),
   ]);
   const staff = (members ?? []).filter((m) => m.role === "staff");
   const open = (invites ?? []).filter((i) => inviteState(i) === "ok");
@@ -31,14 +32,17 @@ export default async function TeamPage() {
           </li>
           {staff.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between py-3 text-sm">
-              <span className="font-semibold">{m.display_name || "Team member"}</span>
+              <span>
+                <span className="font-semibold">{m.display_name || "Team member"}</span>
+                {m.phone && <span className="text-muted"> · {m.phone}</span>}
+              </span>
               <RemoveMember id={m.user_id} name={m.display_name || "this person"} />
             </li>
           ))}
           {open.map((i) => (
             <li key={i.id} className="flex items-center justify-between py-3 text-sm">
               <span>
-                <span className="font-semibold">{i.display_name || i.email}</span> <span className="text-muted">· invited, not joined yet ({i.email})</span>
+                <span className="font-semibold">{i.display_name || i.email || i.phone}</span> <span className="text-muted">· invited, not joined yet ({[i.phone, i.email].filter(Boolean).join(", ")})</span>
               </span>
               <RevokeInvite id={i.id} />
             </li>
@@ -50,8 +54,8 @@ export default async function TeamPage() {
         staff.length + open.length < MAX_TEAM ? (
           <section className="card">
             <h2 className="h2">Invite someone</h2>
-            <p className="mt-1 text-sm text-muted">They get a link to create their own login. Team members see the Diary, Inbox and Today, but not Money or Settings.</p>
-            <InviteForm />
+            <p className="mt-1 text-sm text-muted">They get a link to make their own free login (no trial or plan for them), and prove it&apos;s them with a code sent by email or text. Team members see the Diary, Inbox and Today, but not Money or Settings.</p>
+            <InviteForm smsOn={smsConfigured()} />
           </section>
         ) : (
           <Notice tone="info">You have the most people a team can have ({MAX_TEAM}).</Notice>

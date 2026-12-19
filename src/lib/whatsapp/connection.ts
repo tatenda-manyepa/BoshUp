@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ensureHandoffTemplate } from "./handoff-template";
 import { ensureReminderTemplate } from "./reminder-template";
 
 /** Store a business's WhatsApp number and its access token (token kept server-side only). */
@@ -23,4 +24,6 @@ export async function saveConnection(
   await db.from("whatsapp_secrets").upsert({ business_id: businessId, access_token: c.token, updated_at: new Date().toISOString() });
   // Reminders outside WhatsApp's 24-hour window need an approved template on this account.
   await ensureReminderTemplate(db, businessId, c.waba_id, c.token);
+  // Jobs passed to people outside BoshUp! go out on WhatsApp with this one.
+  await ensureHandoffTemplate(db, businessId, c.waba_id, c.token);
 }
