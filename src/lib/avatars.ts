@@ -5,8 +5,8 @@ export const DEFAULT_AVATAR = "jo";
 
 export const AVATARS: Avatar[] = [
   { id: "jo", src: "/jo.jpg", suggestedName: "Jo" },
-  { id: "amara", src: "/avatars/amara.jpg", suggestedName: "Amara" },
-  { id: "kofi", src: "/avatars/kofi.jpg", suggestedName: "Kofi" },
+  { id: "amara", src: "/avatars/amara.jpg", suggestedName: "Shona" },
+  { id: "kofi", src: "/avatars/kofi.jpg", suggestedName: "Femi" },
   { id: "priya", src: "/avatars/priya.jpg", suggestedName: "Priya" },
   { id: "dev", src: "/avatars/dev.jpg", suggestedName: "Dev" },
   { id: "ellie", src: "/avatars/ellie.jpg", suggestedName: "Ellie" },

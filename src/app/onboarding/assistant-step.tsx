@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { AssistantAvatar, AvatarPicker, NameIdea } from "@/components/assistant-avatar";
-import { AVATARS, DEFAULT_AVATAR } from "@/lib/avatars";
+import { AssistantAvatar, AvatarPicker } from "@/components/assistant-avatar";
+import { DEFAULT_AVATAR } from "@/lib/avatars";
 
 /** Sign-up: meet Jo, keep her, or pick your own face and name. */
 export function AssistantStep({
@@ -22,10 +22,8 @@ export function AssistantStep({
   }
 
   function pick(id: string, suggested: string) {
-    // The name follows the face until they type one of their own.
-    const current = AVATARS.find((a) => a.id === avatar)?.suggestedName;
-    const followName = id !== "initial" && (!name.trim() || name.trim() === current);
-    onChange({ avatar: id, name: followName ? suggested : name });
+    // Tapping a face puts its name in the box; they can type over it.
+    onChange({ avatar: id, name: id !== "initial" ? suggested : name });
   }
 
   return (
@@ -89,7 +87,7 @@ export function AssistantStep({
             <AvatarPicker value={avatar} onChange={pick} name={shown} />
           </div>
           <label className="mt-4 block text-sm font-semibold">
-            Call them anything you like
+            Your assistant&apos;s name, or choose your own
             <input
               className="input mt-1 font-normal"
               value={name}
@@ -98,8 +96,7 @@ export function AssistantStep({
               onChange={(e) => onChange({ avatar, name: e.target.value })}
             />
           </label>
-          <NameIdea avatar={avatar} name={name} onUse={(n) => onChange({ avatar, name: n })} />
-          <p className="hint mt-2">Each face comes with a name idea, but it&apos;s your call. Only you see the face, in the app. Customers see your WhatsApp profile photo. You can change all this later in Settings.</p>
+          <p className="hint mt-2">Only you see the face, in the app. Customers see your WhatsApp profile photo. You can change all this later in Settings.</p>
         </div>
       )}
     </div>
