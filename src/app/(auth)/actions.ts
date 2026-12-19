@@ -30,11 +30,13 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const parsed = Credentials.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   if (formData.get("terms") !== "on") return { error: "Please agree to the terms of service and privacy policy to carry on." };
+  // Team invites send people back to /join/…; everyone else goes on to set up.
+  const next = safeNext(formData.get("next"), "/onboarding");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     ...parsed.data,
     options: {
-      emailRedirectTo: `${env.appUrl()}/auth/callback?next=/onboarding`,
+      emailRedirectTo: `${env.appUrl()}/auth/callback?next=${encodeURIComponent(next)}`,
       // A record of what they agreed to, and when (kept on the login).
       data: { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, terms_accepted_at: new Date().toISOString() },
     },
@@ -48,8 +50,9 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (data.user && (data.user.identities?.length ?? 0) === 0) {
     return { error: "You already have a BoshUp! account with this email.", existing: true };
   }
-  if (data.session) redirect("/onboarding");
-  return { message: "Nearly there. We've emailed you a link to confirm your address, then you can set up BoshUp!.", email: parsed.data.email };
+  if (data.session) redirect(next);
+  const then = next.startsWith("/join/") ? "join the team" : "set up BoshUp!";
+  return { message: `Nearly there. We've emailed you a link to confirm your address, then you can ${then}.`, email: parsed.data.email };
 }
 
 const ResetEmail = z.object({ email: z.string().trim().email("Enter a valid email address.") });

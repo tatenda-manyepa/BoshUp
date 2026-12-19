@@ -9,6 +9,7 @@ export function LegalFooter({ tone = "light", className = "" }: { tone?: "light"
       <Link href="/help" className={link}>Help</Link>
       <Link href="/terms" className={link}>Terms</Link>
       <Link href="/privacy" className={link}>Privacy</Link>
+      <Link href="/dpa" className={link}>Data processing</Link>
       <Link href="/report" className={link}>Report a business</Link>
       <span>© {new Date().getFullYear()} {COMPANY.name}</span>
     </footer>

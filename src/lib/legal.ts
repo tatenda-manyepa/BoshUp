@@ -17,6 +17,7 @@ export const COMPANY = {
 };
 
 export const TERMS_VERSION = "2026-12-17";
-export const PRIVACY_VERSION = "2026-12-17";
+export const PRIVACY_VERSION = "2026-12-19";
+export const DPA_VERSION = "2026-12-19";
 
 export const companiesHouseUrl = `https://find-and-update.company-information.service.gov.uk/company/${COMPANY.number}`;

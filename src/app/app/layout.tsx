@@ -10,7 +10,7 @@ import { GearLink, Nav } from "./nav";
 import { PlanPicker, PlanSmallPrint } from "./plan-picker";
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business, isOwner } = await requireBusiness();
   const [{ count: pending }, { count: handovers }] = await Promise.all([
     supabase.from("bookings").select("id", { count: "exact", head: true }).eq("business_id", business.id).eq("status", "pending"),
     supabase.from("handovers").select("id", { count: "exact", head: true }).eq("business_id", business.id).is("resolved_at", null),
@@ -26,12 +26,12 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
       <aside className="sticky top-6 hidden h-[calc(100vh-3rem)] w-56 shrink-0 flex-col rounded-[22px] bg-brand-700 p-4 text-white shadow-[0_30px_60px_-25px_rgba(6,15,31,0.45)] md:flex">
         <Link href="/app" className="px-2 pt-1"><Logo tone="dark" /></Link>
         <p className="mb-6 mt-3 truncate px-2 text-sm font-medium text-white/60">{business.name}</p>
-        {!locked && <Nav needsYou={needsYou} />}
+        {!locked && <Nav needsYou={needsYou} staff={!isOwner} />}
         <div className="mt-auto flex items-center justify-between px-2 pb-1">
           <form action={signOut}>
             <button className="text-sm text-white/60 transition duration-200 hover:text-sun-500">Log out</button>
           </form>
-          {!locked && <GearLink tone="dark" />}
+          {!locked && isOwner && <GearLink tone="dark" />}
         </div>
       </aside>
       <div className="min-w-0 flex-1">
@@ -39,7 +39,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
           <Link href="/app"><Logo /></Link>
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate text-sm text-muted">{business.name}</span>
-            {!locked && <GearLink tone="light" />}
+            {!locked && isOwner && <GearLink tone="light" />}
           </span>
         </div>
 
@@ -52,7 +52,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
             </span>
           </div>
         )}
-        {!suspended && a.state === "trial" && (
+        {isOwner && !suspended && a.state === "trial" && (
           <Link
             href="/app/settings/billing"
             className="group mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-sun-500/50 bg-sun-50 px-4 py-2 text-sm font-medium text-amber-900 transition duration-300 hover:border-sun-500"
@@ -64,7 +64,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
             </span>
           </Link>
         )}
-        {!suspended && a.state === "paid" && a.pastDue && (
+        {isOwner && !suspended && a.state === "paid" && a.pastDue && (
           <Link href="/app/settings/billing" className="mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-800">
             <span className="h-2 w-2 shrink-0 animate-blink rounded-full bg-red-500" aria-hidden="true" />
             Your last payment didn&apos;t go through. Update your card to keep {business.agent_name || "Jo"} answering.
@@ -81,10 +81,10 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
       </div>
       {!locked && (
         <div className="md:hidden">
-          <Nav needsYou={needsYou} />
+          <Nav needsYou={needsYou} staff={!isOwner} />
         </div>
       )}
-      {!locked && <JoPanel name={business.agent_name || "Jo"} avatar={business.agent_avatar} />}
+      {!locked && isOwner && <JoPanel name={business.agent_name || "Jo"} avatar={business.agent_avatar} />}
     </div>
   );
 }

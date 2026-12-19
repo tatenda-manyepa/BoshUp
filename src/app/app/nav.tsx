@@ -21,13 +21,15 @@ function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
   );
 }
 
-export function Nav({ needsYou }: { needsYou: number }) {
+export function Nav({ needsYou, staff = false }: { needsYou: number; staff?: boolean }) {
   const path = usePathname();
+  // Team members don't see Money (the owner's takings).
+  const links = staff ? LINKS.filter((l) => l.href !== "/app/money") : LINKS;
   const active = (l: (typeof LINKS)[number]) => (l.href === "/app" ? path === "/app" : [l.href, ...l.also].some((h) => path.startsWith(h)));
   return (
     <>
       <nav className="hidden flex-col gap-1 md:flex" aria-label="Main">
-        {LINKS.map((l) => (
+        {links.map((l) => (
           <Link
             key={l.href}
             href={l.href}
@@ -40,8 +42,8 @@ export function Nav({ needsYou }: { needsYou: number }) {
           </Link>
         ))}
       </nav>
-      <nav className="fixed inset-x-3 bottom-3 z-20 grid grid-cols-4 rounded-[20px] bg-brand-700/95 p-1 shadow-[0_20px_40px_-16px_rgba(6,15,31,0.6)] backdrop-blur md:hidden" aria-label="Main">
-        {LINKS.map((l) => (
+      <nav className={`fixed inset-x-3 bottom-3 z-20 grid ${staff ? "grid-cols-3" : "grid-cols-4"} rounded-[20px] bg-brand-700/95 p-1 shadow-[0_20px_40px_-16px_rgba(6,15,31,0.6)] backdrop-blur md:hidden`} aria-label="Main">
+        {links.map((l) => (
           <Link
             key={l.href}
             href={l.href}

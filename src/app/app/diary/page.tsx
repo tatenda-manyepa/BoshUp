@@ -5,8 +5,10 @@ import { PageHeader, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { fmtTime } from "@/lib/format";
 import { dayRoute } from "@/lib/route";
-import { CancelButton } from "../booking-actions";
+import { CancelButton, RefundButton } from "../booking-actions";
+import { doerLabel } from "@/lib/team";
 import { NewBooking } from "./new-booking";
+import { PassOn } from "./pass-on";
 
 export const metadata: Metadata = { title: "Diary" };
 
@@ -21,14 +23,19 @@ type Row = {
   lng: number | null;
   job_details: string | null;
   conversation_id: string | null;
+  assigned_to: string | null;
+  sub_name: string | null;
+  handoff_status: string | null;
+  deposit_status: string;
+  deposit_pence: number | null;
   customers: { name: string | null; phone: string | null } | null;
   services: { name: string } | null;
 };
 
 export default async function DiaryPage({ searchParams }: PageProps<"/app/diary">) {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business, userId, isOwner } = await requireBusiness();
   const tz = business.timezone;
-  const { week, cancelled } = await searchParams;
+  const { week, cancelled, who } = await searchParams;
   const parsed = typeof week === "string" ? DateTime.fromISO(week, { zone: tz }) : null;
   const weekStart = (parsed?.isValid ? parsed : DateTime.now().setZone(tz)).startOf("week");
   const weekEnd = weekStart.plus({ days: 7 });
@@ -36,19 +43,32 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
 
   let query = supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, customers(name, phone), services(name)")
+    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, customers(name, phone), services(name)")
     .eq("business_id", business.id)
     .gte("starts_at", weekStart.toUTC().toISO()!)
     .lt("starts_at", weekEnd.toUTC().toISO()!)
     .order("starts_at");
   if (!showCancelled) query = query.neq("status", "cancelled");
-  const [{ data: bookings }, { data: services }] = await Promise.all([
+  const [{ data: all }, { data: services }, { data: people }] = await Promise.all([
     query.returns<Row[]>(),
     supabase.from("services").select("id, name").eq("business_id", business.id).eq("active", true).order("sort"),
+    supabase.from("business_members").select("user_id, role, display_name").eq("business_id", business.id).order("created_at"),
   ]);
+  // Everyone on the team, owner first. The owner's own jobs have no one assigned.
+  const team = (people ?? []).map((p) => ({ id: p.user_id as string, name: p.role === "owner" ? business.owner_name || "Me" : (p.display_name as string | null) || "Team member", owner: p.role === "owner" }));
+  const names = Object.fromEntries(team.map((t) => [t.id, t.name]));
+  const hasTeamMembers = team.length > 1;
+  // Whose diary: everyone (owner default), "me", or one person. Team members start on their own.
+  const view = typeof who === "string" ? who : isOwner ? "all" : "me";
+  const isMine = (b: Row) => (isOwner ? !b.assigned_to && !b.sub_name : b.assigned_to === userId);
+  const bookings = (all ?? []).filter((b) =>
+    view === "all" ? true : view === "me" ? isMine(b) : view === "subs" ? Boolean(b.sub_name) : b.assigned_to === view || (view === business.owner_id && !b.assigned_to && !b.sub_name),
+  );
 
   const days = Array.from({ length: 7 }, (_, i) => weekStart.plus({ days: i }));
-  const href = (d: DateTime) => `/app/diary?week=${d.toISODate()}${showCancelled ? "&cancelled=1" : ""}`;
+  const keep = (extra: string) => `${showCancelled ? "&cancelled=1" : ""}${view !== (isOwner ? "all" : "me") ? `&who=${encodeURIComponent(view)}` : ""}${extra}`;
+  const href = (d: DateTime) => `/app/diary?week=${d.toISODate()}${keep("")}`;
+  const whoHref = (w: string) => `/app/diary?week=${weekStart.toISODate()}${showCancelled ? "&cancelled=1" : ""}&who=${encodeURIComponent(w)}`;
 
   return (
     <>
@@ -61,15 +81,30 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
         <Link className="btn-secondary px-3 py-1.5" href={href(weekStart.minus({ weeks: 1 }))}>← Previous</Link>
         <Link className="btn-secondary px-3 py-1.5" href="/app/diary">This week</Link>
         <Link className="btn-secondary px-3 py-1.5" href={href(weekStart.plus({ weeks: 1 }))}>Next →</Link>
-        <Link className="ml-auto text-muted hover:text-ink" href={`/app/diary?week=${weekStart.toISODate()}${showCancelled ? "" : "&cancelled=1"}`}>
+        <Link className="ml-auto text-muted hover:text-ink" href={`/app/diary?week=${weekStart.toISODate()}${showCancelled ? "" : "&cancelled=1"}${view !== (isOwner ? "all" : "me") ? `&who=${encodeURIComponent(view)}` : ""}`}>
           {showCancelled ? "Hide cancelled" : "Show cancelled"}
         </Link>
       </div>
+      {(hasTeamMembers || bookings.some((b) => b.sub_name) || (all ?? []).some((b) => b.sub_name)) && (
+        <div className="mb-4 flex flex-wrap gap-2 text-sm" aria-label="Whose diary">
+          {[
+            { id: "all", label: "Everyone" },
+            { id: "me", label: "My jobs" },
+            ...(isOwner ? team.filter((t) => !t.owner).map((t) => ({ id: t.id, label: t.name })) : []),
+            ...(isOwner ? [{ id: "subs", label: "Subcontractors" }] : []),
+          ].map((c) => (
+            <Link key={c.id} href={whoHref(c.id)} aria-current={view === c.id ? "page" : undefined} className={view === c.id ? "btn-navy px-3 py-1.5" : "btn-secondary px-3 py-1.5"}>
+              {c.label}
+            </Link>
+          ))}
+        </div>
+      )}
       <div className="space-y-4">
         {days.map((day) => {
           const list = (bookings ?? []).filter((b) => DateTime.fromISO(b.starts_at, { zone: tz }).hasSame(day, "day"));
           const isToday = day.hasSame(DateTime.now().setZone(tz), "day");
-          const route = dayRoute(list.filter((b) => b.status !== "cancelled"));
+          // Driving and areas are for the owner's own round (or the team member's own).
+          const route = dayRoute(list.filter((b) => b.status !== "cancelled" && isMine(b)));
           return (
             <section key={day.toISODate()}>
               <h2 className={`mb-2 text-sm font-semibold ${isToday ? "eyebrow" : "text-muted"}`}>
@@ -102,10 +137,25 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                             {b.customers?.name ?? "Customer"}{b.customers?.phone ? ` · ${b.customers.phone}` : ""}{b.postcode ? ` · ${b.postcode}` : ""}
                           </p>
                           {b.job_details && <p className="mt-1 text-sm">{b.job_details}</p>}
+                          {b.deposit_status !== "none" && (
+                            <p className={`mr-2 mt-1 inline-flex chip ${b.deposit_status === "paid" ? "bg-green-50 text-green-800" : b.deposit_status === "refunded" ? "bg-gray-100 text-gray-600" : "bg-amber-50 text-amber-900"}`}>
+                              {b.deposit_status === "paid" ? `Deposit paid${b.deposit_pence ? ` £${(b.deposit_pence / 100).toFixed(2)}` : ""}` : b.deposit_status === "refunded" ? "Deposit refunded" : "Deposit not paid yet"}
+                            </p>
+                          )}
+                          {doerLabel(b, names) && (
+                            <p className={`mt-1 inline-flex chip ${b.handoff_status === "declined" ? "bg-red-50 text-red-700" : "bg-brand-50 text-brand-700"}`}>
+                              {b.sub_name ? "Passed to " : "Doing it: "}
+                              {doerLabel(b, names)}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
                         {b.conversation_id && <Link className="link text-xs" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
+                        {isOwner && ["pending", "confirmed"].includes(b.status) && (
+                          <PassOn id={b.id} members={team.map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
+                        )}
+                        {isOwner && b.deposit_status === "paid" && <RefundButton id={b.id} />}
                         {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} />}
                         <StatusChip status={b.status} />
                       </div>

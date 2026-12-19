@@ -30,7 +30,7 @@ function encode(params: Record<string, unknown>, prefix = "", out = new URLSearc
   return out;
 }
 
-async function stripe<T = StripeObject>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
+export async function stripe<T = StripeObject>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string, account?: string): Promise<T> {
   const body = encode(params);
   const url = `https://api.stripe.com/v1/${path}${method === "GET" && body.size ? `?${body}` : ""}`;
   const res = await fetch(url, {
@@ -39,6 +39,8 @@ async function stripe<T = StripeObject>(method: "GET" | "POST", path: string, pa
       Authorization: `Bearer ${env.stripeSecretKey()}`,
       ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
       ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      // Stripe Connect: act on the trader's own account (direct charges).
+      ...(account ? { "Stripe-Account": account } : {}),
     },
     body: method === "POST" ? body : undefined,
     signal: AbortSignal.timeout(20_000),

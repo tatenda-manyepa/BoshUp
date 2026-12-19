@@ -8,6 +8,7 @@ import type { Business, Conversation } from "@/lib/types";
 import { e164ToWaId, sendTemplate, sendText } from "@/lib/whatsapp/api";
 import { checklistText, followupText, isChecklistDue, isFollowupDue, type ChecklistJob } from "./job-message-rules";
 import { sendToOwner } from "./owner-channel";
+import { pushToUsers } from "./push";
 
 export type JobMessageRun = { checklists: number; followups: number; skipped: number; failed: number };
 
@@ -17,6 +18,8 @@ type ChecklistRow = {
   starts_at: string;
   postcode: string | null;
   job_details: string | null;
+  assigned_to?: string | null;
+  sub_name?: string | null;
   customers: { name: string | null } | null;
   services: { name: string } | null;
 };
@@ -30,7 +33,7 @@ export async function sendDueChecklists(db: SupabaseClient, now = new Date()): P
   const until = new Date(now.getTime() + 16 * 3_600_000).toISOString();
   const { data, error } = await db
     .from("bookings")
-    .select("id, business_id, starts_at, postcode, job_details, customers(name), services(name)")
+    .select("id, business_id, starts_at, postcode, job_details, assigned_to, sub_name, customers(name), services(name)")
     .eq("status", "confirmed")
     .neq("source", "test")
     .is("checklist_status", null)
@@ -46,7 +49,15 @@ export async function sendDueChecklists(db: SupabaseClient, now = new Date()): P
   for (const [businessId, rows] of byBusiness) {
     const { data: business } = await db.from("businesses").select("*").eq("id", businessId).maybeSingle<Business>();
     if (!business) continue;
-    const due = rows.filter((r) => isChecklistDue(r.starts_at, business.timezone, now));
+    const allDue = rows.filter((r) => isChecklistDue(r.starts_at, business.timezone, now));
+    if (!allDue.length) continue;
+    // Jobs passed on go to whoever's doing them (team), or nobody (outside BoshUp!).
+    const passed = allDue.filter((r) => r.assigned_to || r.sub_name);
+    if (passed.length && canAnswerCustomers(business, now) && automationsFor(business).checklist.on) {
+      await sendTeamChecklists(db, business, passed);
+    }
+    if (passed.length) await db.from("bookings").update({ checklist_status: "sent" }).in("id", passed.map((r) => r.id));
+    const due = allDue.filter((r) => !r.assigned_to && !r.sub_name);
     if (!due.length) continue;
     const mark = (status: string) => db.from("bookings").update({ checklist_status: status }).in("id", due.map((r) => r.id));
     if (!canAnswerCustomers(business, now)) {
@@ -84,6 +95,26 @@ export async function sendDueChecklists(db: SupabaseClient, now = new Date()): P
     }
   }
   return run;
+}
+
+/** A phone notification for each team member with jobs coming up. */
+async function sendTeamChecklists(db: SupabaseClient, business: Business, rows: ChecklistRow[]) {
+  const byPerson = new Map<string, ChecklistRow[]>();
+  for (const r of rows) if (r.assigned_to) byPerson.set(r.assigned_to, [...(byPerson.get(r.assigned_to) ?? []), r]);
+  const items = automationsFor(business).checklist.items;
+  for (const [userId, jobs] of byPerson) {
+    const first = [...jobs].sort((x, y) => Date.parse(x.starts_at) - Date.parse(y.starts_at))[0];
+    try {
+      await pushToUsers(db, business.id, [userId], {
+        title: `${jobs.length} job${jobs.length === 1 ? "" : "s"} coming up for ${business.name}`,
+        body: `First: ${first.services?.name ?? "Booking"}${first.postcode ? ` in ${first.postcode}` : ""}.${items.length ? ` Bring: ${items.slice(0, 4).join(", ")}.` : ""}`,
+        url: "/app/diary",
+        tag: "checklist",
+      });
+    } catch (err) {
+      console.error("Team checklist failed", business.id, err);
+    }
+  }
 }
 
 type FollowupRow = {

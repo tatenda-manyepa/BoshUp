@@ -29,7 +29,7 @@ export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string
     pence: 5900,
     tagline: "Busy owners who want help and insight",
     popular: true,
-    features: ["Everything in Starter", "Aftercare messages for your trade", "Jo, your own assistant", "AI phone answering", "Insights by trade"],
+    features: ["Everything in Starter", "Deposits paid straight to you", "Aftercare messages for your trade", "Jo, your own assistant", "AI phone answering", "Insights by trade"],
   },
   {
     id: "growth",
@@ -63,7 +63,7 @@ export type Access =
   | { state: "paid"; plan: PaidPlan; pastDue: boolean }
   | { state: "ended"; reason: "trial_over" | "cancelled" };
 
-type BillingFields = {
+export type BillingFields = {
   plan: Plan;
   created_at: string;
   subscription_status?: string | null;

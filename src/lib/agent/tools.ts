@@ -1,4 +1,5 @@
 import "server-only";
+import { createDepositLink } from "@/lib/deposits";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
@@ -297,6 +298,15 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
     await t.db.from("businesses").update({ first_booking_at: new Date().toISOString() }).eq("id", b.id).is("first_booking_at", null);
   }
 
+  // A deposit link on the trader's own Stripe account, when they've connected it.
+  let depositLink: string | null = null;
+  if (service.deposit_pence > 0 && t.conversation.channel !== "test") {
+    depositLink = await createDepositLink(t.db, b, { id: booking.id, starts_at: start.toISOString() }, service).catch((err) => {
+      console.error("Deposit link failed", booking.id, err);
+      return null;
+    });
+  }
+
   const label = slotLabel(start.getTime(), b.timezone);
   if (status === "pending" && t.conversation.channel !== "test") {
     await alertOwner(t.db, b, { title: "New booking request", body: `${service.name} for ${name}, ${label}. Tap to approve.`, url: "/app#needs-you", tag: `booking-${booking.id}` });
@@ -310,10 +320,16 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
     service: service.name,
     price: priceText(service),
     deposit: service.deposit_pence > 0 ? formatPence(service.deposit_pence) : null,
+    ...(depositLink ? { deposit_link: depositLink } : {}),
     tell_customer:
-      status === "pending"
+      (status === "pending"
         ? `It's booked in as a request; ${b.owner_name || "the owner"} will confirm shortly.`
-        : "It's confirmed.",
+        : "It's confirmed.") +
+      (depositLink
+        ? ` Include this link for the ${formatPence(service.deposit_pence)} deposit, paid straight to ${b.name}: ${depositLink} (it works for 23 hours).`
+        : service.deposit_pence > 0
+          ? ` Say ${b.owner_name || "the owner"} will send how to pay the ${formatPence(service.deposit_pence)} deposit.`
+          : ""),
   };
 }
 

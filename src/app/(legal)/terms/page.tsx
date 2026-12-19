@@ -132,6 +132,7 @@ export default function TermsPage() {
             <li>help you respond to people exercising their data rights, and tell you without undue delay if we become aware of a breach affecting your customers&apos; data;</li>
             <li>delete or return it when you close your account, unless the law requires us to keep it.</li>
           </ul>
+          <p>Our <Link href="/dpa">data processing terms</Link> set this out in full and form part of these terms.</p>
           <p>You must have a lawful basis for the data you put into BoshUp! and tell your customers how you use their data. Our <Link href="/privacy">privacy policy</Link> explains how we use your own data.</p>
         </Section>
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { doerLabel } from "@/lib/team";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { Empty, Hero, Notice, StatusChip } from "@/components/ui";
@@ -21,20 +22,23 @@ type BookingRow = {
   postcode: string | null;
   job_details: string | null;
   conversation_id: string | null;
+  assigned_to?: string | null;
+  sub_name?: string | null;
+  handoff_status?: string | null;
   customers: { name: string | null; phone: string | null } | null;
   services: { name: string } | null;
 };
 
 export default async function TodayPage({ searchParams }: PageProps<"/app">) {
-  const { supabase, business } = await requireBusiness();
-  const { welcome } = await searchParams;
+  const { supabase, business, userId, isOwner } = await requireBusiness();
+  const { welcome, joined } = await searchParams;
   const tz = business.timezone;
   const now = DateTime.now().setZone(tz);
   const greeting = now.hour < 12 ? "Morning" : now.hour < 18 ? "Afternoon" : "Evening";
   const dayStart = now.startOf("day");
   const dayEnd = dayStart.endOf("day");
 
-  const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, customers(name, phone), services(name)";
+  const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, assigned_to, sub_name, handoff_status, customers(name, phone), services(name)";
   const [pending, today, handovers, wa, recent] = await Promise.all([
     supabase.from("bookings").select(select).eq("business_id", business.id).eq("status", "pending").order("starts_at").returns<BookingRow[]>(),
     supabase
@@ -62,6 +66,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
       .limit(5)
       .returns<{ id: string; channel: string; status: string; last_message_at: string; customers: { name: string | null; phone: string | null } | null }[]>(),
   ]);
+  // The team: names for "who's doing it", and a team member's own name for the greeting.
+  const { data: people } = await supabase.from("business_members").select("user_id, role, display_name").eq("business_id", business.id);
+  const names: Record<string, string> = Object.fromEntries((people ?? []).map((p) => [p.user_id, p.role === "owner" ? business.owner_name || "You" : p.display_name || "Team member"]));
+  const myName = isOwner ? business.owner_name : (people ?? []).find((p) => p.user_id === userId)?.display_name ?? null;
+  // A team member's Today shows only the jobs passed to them.
+  const todayJobs = (today.data ?? []).filter((b) => isOwner || b.assigned_to === userId);
 
   const connected = wa.data?.status === "connected";
   const jo = hasOwnerJo(business);
@@ -74,7 +84,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
         eyebrow={`${now.toFormat("h:mma").toLowerCase()} · ${now.toFormat("cccc")}`}
         title={
           <>
-            {greeting}, <span className="text-sun-500">{business.owner_name ?? "there"}.</span>
+            {greeting}, <span className="text-sun-500">{myName ?? "there"}.</span>
           </>
         }
       >
@@ -94,10 +104,15 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
           </Link>
         </div>
       </Hero>
+      {joined && (
+        <div className="mb-6">
+          <Notice tone="success">You&apos;re on the team at {business.name}. Jobs passed to you show here and in the Diary. Turn on alerts so you hear about new ones.</Notice>
+        </div>
+      )}
 
       {env.vapidPublicKey() && <PushSetup publicKey={env.vapidPublicKey()} compact />}
 
-      {(welcome || !connected) && (
+      {isOwner && (welcome || !connected) && (
         <section className="card mb-6">
           <h2 className="h2">Get {aName} answering your customers</h2>
           <ol className="mt-3 space-y-3 text-sm">
@@ -166,15 +181,21 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
       <div className="grid gap-6 lg:grid-cols-2">
         <section>
           <h2 className="h2 mb-3">Today&apos;s jobs</h2>
-          {today.data?.length ? (
+          {todayJobs.length ? (
             <div className="space-y-2">
-              {today.data.map((b) => (
+              {todayJobs.map((b) => (
                 <div key={b.id} className="card flex items-center justify-between gap-3 py-4">
                   <div className="flex items-center gap-4">
                     <p className="w-[4.5rem] shrink-0 rounded-lg bg-brand-700 px-2 py-1 text-center font-display text-sm font-bold text-sun-500">{fmtTime(b.starts_at, tz)}</p>
                     <div>
                       <p className="font-semibold">{b.services?.name ?? "Booking"}</p>
                       <p className="text-sm text-muted">{b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}</p>
+                      {isOwner && doerLabel({ assigned_to: b.assigned_to ?? null, sub_name: b.sub_name ?? null, handoff_status: b.handoff_status }, names) && (
+                        <p className="mt-1 inline-flex chip bg-brand-50 text-brand-700">
+                          {b.sub_name ? "Passed to " : "Doing it: "}
+                          {doerLabel({ assigned_to: b.assigned_to ?? null, sub_name: b.sub_name ?? null, handoff_status: b.handoff_status }, names)}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2">
@@ -218,7 +239,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
         </section>
       </div>
 
-      {!connected && (
+      {isOwner && !connected && (
         <div className="mt-6">
           <Notice>{aName} can&apos;t reply to real customers until your WhatsApp number is connected.</Notice>
         </div>

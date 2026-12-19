@@ -6,7 +6,7 @@ import type { Business } from "@/lib/types";
 import { e164ToWaId, sendText } from "@/lib/whatsapp/api";
 import { notifyOwner } from "@/lib/whatsapp/notify";
 import { oneLine } from "@/lib/job-message-rules";
-import { pushToBusiness } from "./push";
+import { pushToUsers } from "./push";
 
 /**
  * A longer message for the owner from Jo (e.g. the pre-job checklist). It's
@@ -39,7 +39,7 @@ export async function sendToOwner(
     }
   }
 
-  if ((await pushToBusiness(db, business.id, { title: opts.title, body: opts.summary, url: "/app?jo=open", tag: "checklist" })) > 0) return "push";
+  if ((await pushToUsers(db, business.id, [business.owner_id], { title: opts.title, body: opts.summary, url: "/app?jo=open", tag: "checklist" })) > 0) return "push";
   if (whatsappSwitchedOff(business)) return "app_only";
   return (await notifyOwner(db, business, oneLine(text))) ? "template" : "app_only";
 }

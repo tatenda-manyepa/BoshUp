@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { Empty, PageHeader } from "@/components/ui";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { fmtDay } from "@/lib/format";
 import { moneySummary, poundsText, type MoneyBooking, type Total } from "@/lib/money";
 import { hasOwnerJo, planName } from "@/lib/plans";
@@ -25,7 +25,7 @@ function Stat({ label, total, note, i }: { label: string; total: Total; note: st
 }
 
 export default async function MoneyPage() {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const tz = business.timezone;
   const since = DateTime.now().minus({ days: 62 }).toUTC().toISO()!;
   const { data } = await supabase

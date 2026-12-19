@@ -76,7 +76,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               {view === "forgot" ? (
                 <ForgotPasswordForm />
               ) : (
-                <AuthForm key={mode} mode={mode} action={mode === "signup" ? signUp : signIn} next={mode === "login" ? next : undefined} />
+                <AuthForm key={mode} mode={mode} action={mode === "signup" ? signUp : signIn} next={next} />
               )}
             </>
           ) : (

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { approveBooking, declineBooking, resolveHandover, setBookingStatus, type ActionResult } from "./actions";
+import { refundBookingDeposit } from "./deposit-actions";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -51,5 +52,23 @@ export function ResolveButton({ id }: { id: string }) {
     <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => resolveHandover(id))}>
       Mark sorted
     </button>
+  );
+}
+
+export function RefundButton({ id }: { id: string }) {
+  const { pending, error, run } = useAction();
+  return (
+    <span className="flex flex-col items-end">
+      <button
+        className="text-xs font-medium text-muted hover:text-ink hover:underline"
+        disabled={pending}
+        onClick={() => {
+          if (confirm("Refund the deposit to the customer? It comes out of your Stripe balance.")) run(() => refundBookingDeposit(id));
+        }}
+      >
+        Refund deposit
+      </button>
+      {error && <span className="text-xs text-red-700">{error}</span>}
+    </span>
   );
 }

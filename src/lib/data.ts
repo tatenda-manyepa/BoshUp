@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BusyBlock, WorkingHours } from "./availability";
+import { googleBusy } from "./google-calendar";
 import type { Business, Service, WorkingHoursRow } from "./types";
 
 export type BusinessContext = {
@@ -34,12 +35,16 @@ export async function loadBusy(
   from: Date,
   to: Date,
 ): Promise<BusyBlock[]> {
-  const [bookings, off] = await Promise.all([
+  const [bookings, off, google] = await Promise.all([
     db
       .from("bookings")
       .select("starts_at, ends_at, lat, lng")
       .eq("business_id", businessId)
       .in("status", ["pending", "confirmed"])
+      // Only the owner's own diary lane: jobs passed to a team member or
+      // someone outside BoshUp! free the owner's time for Jo to fill (0011).
+      .is("assigned_to", null)
+      .is("sub_name", null)
       .lt("starts_at", to.toISOString())
       .gt("ends_at", from.toISOString()),
     db
@@ -48,8 +53,10 @@ export async function loadBusy(
       .eq("business_id", businessId)
       .lt("starts_at", to.toISOString())
       .gt("ends_at", from.toISOString()),
+    // Anything already in the owner's Google Calendar (0013), if they linked it.
+    googleBusy(db, businessId, from, to),
   ]);
-  const busy: BusyBlock[] = [];
+  const busy: BusyBlock[] = [...google];
   for (const r of bookings.data ?? []) {
     busy.push({
       start: r.starts_at,

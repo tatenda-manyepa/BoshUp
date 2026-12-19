@@ -3,6 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Business } from "@/lib/types";
+import type { Role } from "@/lib/team";
 
 /** The signed-in user, verified on the server. Sends visitors to the log in form. */
 export const requireUser = cache(async () => {
@@ -18,7 +19,7 @@ export const requireBusiness = cache(async () => {
   const { supabase, userId, email } = await requireUser();
   const { data: membership } = await supabase
     .from("business_members")
-    .select("business_id")
+    .select("business_id, role")
     .eq("user_id", userId)
     .order("created_at")
     .limit(1)
@@ -30,5 +31,13 @@ export const requireBusiness = cache(async () => {
     .eq("id", membership.business_id)
     .single<Business>();
   if (!business) redirect("/onboarding");
-  return { supabase, userId, email, business };
+  const role: Role = membership.role === "staff" ? "staff" : "owner";
+  return { supabase, userId, email, business, role, isOwner: role === "owner" };
 });
+
+/** Pages and actions only the owner may use (settings, money, team). Staff go back to Today. */
+export async function requireOwner() {
+  const ctx = await requireBusiness();
+  if (!ctx.isOwner) redirect("/app?owner_only=1");
+  return ctx;
+}

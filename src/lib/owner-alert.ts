@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Business } from "@/lib/types";
 import { notifyOwner } from "@/lib/whatsapp/notify";
-import { pushToBusiness, type PushMessage } from "./push";
+import { pushToUsers, type PushMessage } from "./push";
 
 /**
  * Tell the owner something: a phone notification from the app first. Only if
@@ -12,7 +12,7 @@ import { pushToBusiness, type PushMessage } from "./push";
  */
 export async function alertOwner(db: SupabaseClient, business: Business, msg: PushMessage): Promise<"push" | "whatsapp" | "none"> {
   try {
-    if ((await pushToBusiness(db, business.id, msg)) > 0) return "push";
+    if ((await pushToUsers(db, business.id, [business.owner_id], msg)) > 0) return "push";
   } catch (err) {
     console.error("Owner push failed", err);
   }

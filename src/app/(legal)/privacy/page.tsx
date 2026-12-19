@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Section } from "@/components/legal-section";
 import { COMPANY, PRIVACY_VERSION, companiesHouseUrl } from "@/lib/legal";
+import { SUPPLIERS } from "./suppliers";
 
 export const metadata: Metadata = { title: "Privacy policy" };
 
@@ -10,16 +11,7 @@ export const metadata: Metadata = { title: "Privacy policy" };
 
 const updated = new Date(`${PRIVACY_VERSION}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-const SUPPLIERS: [string, string, string][] = [
-  ["Supabase", "Database, logins and file storage", "UK (London)"],
-  ["Netlify", "Hosting the app", "USA and worldwide"],
-  ["Meta (WhatsApp)", "Sending and receiving WhatsApp messages", "USA and EU"],
-  ["Anthropic", "The AI that writes BoshUp!'s replies", "USA"],
-  ["Stripe", "Taking payment for BoshUp! plans", "UK, EU and USA"],
-  ["Twilio", "Texting sign-up codes", "USA"],
-  ["Resend", "Sending account emails", "USA"],
-  ["Google Workspace", "Our own email", "UK, EU and USA"],
-];
+
 
 export default function PrivacyPage() {
   return (

@@ -1,7 +1,7 @@
 "use server";
 import { z } from "zod";
 import { requireBusiness } from "@/lib/auth";
-import { pushToBusiness } from "@/lib/push";
+import { pushToUsers } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const Subscription = z.object({
@@ -32,8 +32,8 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
 }
 
 export async function sendTestAlert(): Promise<{ ok: true; reached: number } | { ok: false; error: string }> {
-  const { business } = await requireBusiness();
-  const reached = await pushToBusiness(createAdminClient(), business.id, {
+  const { business, userId } = await requireBusiness();
+  const reached = await pushToUsers(createAdminClient(), business.id, [userId], {
     title: "Alerts are on",
     body: `This is how ${business.agent_name || "Jo"} will tell you about new bookings and anything that needs you.`,
     url: "/app",

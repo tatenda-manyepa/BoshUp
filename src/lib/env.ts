@@ -19,6 +19,9 @@ export const env = {
   ownerTemplate: () => process.env.WHATSAPP_OWNER_TEMPLATE || "",
   /** Shared secret the Supabase scheduled job sends to /api/cron/* routes. */
   cronSecret: () => process.env.CRON_SECRET || "",
+  /** Optional: Google Calendar sync (a Google Cloud OAuth client, web application). */
+  googleClientId: () => process.env.GOOGLE_CLIENT_ID || "",
+  googleClientSecret: () => process.env.GOOGLE_CLIENT_SECRET || "",
   /** Approved utility template for appointment reminders, with 4 body variables. */
   reminderTemplate: () => process.env.WHATSAPP_REMINDER_TEMPLATE || "",
   reminderTemplateLang: () => process.env.WHATSAPP_REMINDER_TEMPLATE_LANG || "en_GB",
@@ -36,6 +39,8 @@ export const env = {
   stripeSecretKey: () => required("STRIPE_SECRET_KEY"),
   stripeConfigured: () => Boolean(process.env.STRIPE_SECRET_KEY),
   stripeWebhookSecret: () => required("STRIPE_WEBHOOK_SECRET"),
+  /** Optional: a second Stripe webhook, for events on traders' own accounts (deposits paid). */
+  stripeConnectWebhookSecret: () => process.env.STRIPE_CONNECT_WEBHOOK_SECRET || "",
   /** Free key from developer.company-information.service.gov.uk. Lookups are off until it's set. */
   companiesHouseKey: () => process.env.COMPANIES_HOUSE_API_KEY || "",
   /** "on" once Supabase's phone provider (Twilio) is set up: sign-up then asks for a code sent to the owner's mobile. */

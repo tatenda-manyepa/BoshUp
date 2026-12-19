@@ -33,8 +33,20 @@ type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
  * devices it reached.
  */
 export async function pushToBusiness(db: SupabaseClient, businessId: string, msg: PushMessage, send: typeof webpush.sendNotification = webpush.sendNotification): Promise<number> {
+  return pushTo(db, businessId, null, msg, send);
+}
+
+/** The same, but only to these people's devices (e.g. the owner, or whoever a job was passed to). */
+export async function pushToUsers(db: SupabaseClient, businessId: string, userIds: string[], msg: PushMessage, send: typeof webpush.sendNotification = webpush.sendNotification): Promise<number> {
+  if (!userIds.length) return 0;
+  return pushTo(db, businessId, userIds, msg, send);
+}
+
+async function pushTo(db: SupabaseClient, businessId: string, userIds: string[] | null, msg: PushMessage, send: typeof webpush.sendNotification): Promise<number> {
   if (!pushConfigured()) return 0;
-  const { data } = await db.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("business_id", businessId);
+  let q = db.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("business_id", businessId);
+  if (userIds) q = q.in("user_id", userIds);
+  const { data } = await q;
   const subs = (data ?? []) as Sub[];
   if (!subs.length) return 0;
   configure();

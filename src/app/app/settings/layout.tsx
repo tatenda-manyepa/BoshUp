@@ -1,9 +1,10 @@
 import { PageHeader } from "@/components/ui";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { SettingsTabs } from "./tabs";
 
 export default async function SettingsLayout({ children }: LayoutProps<"/app/settings">) {
-  const { business } = await requireBusiness();
+  // Settings are the owner's; team members go back to Today.
+  const { business } = await requireOwner();
   const name = business.agent_name || "Jo";
   return (
     <>

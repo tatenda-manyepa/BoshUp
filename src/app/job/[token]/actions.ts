@@ -1,0 +1,31 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { alertOwner } from "@/lib/owner-alert";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Business } from "@/lib/types";
+
+/** The tradesperson a job was passed to says yes or no (no account needed: the link is the key). */
+export async function respondToJob(token: string, accept: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (!/^[A-Za-z0-9_-]{30,}$/.test(token)) return { ok: false, error: "That link isn't right." };
+  const db = createAdminClient();
+  const { data: b } = await db
+    .from("bookings")
+    .select("id, business_id, sub_name, handoff_status, status, starts_at, services(name)")
+    .eq("handoff_token", token)
+    .maybeSingle<{ id: string; business_id: string; sub_name: string | null; handoff_status: string | null; status: string; starts_at: string; services: { name: string } | null }>();
+  if (!b || !b.sub_name) return { ok: false, error: "This job has been taken back or passed to someone else." };
+  if (!["pending", "confirmed"].includes(b.status)) return { ok: false, error: "This job has been cancelled." };
+  await db.from("bookings").update({ handoff_status: accept ? "accepted" : "declined", handoff_at: new Date().toISOString() }).eq("id", b.id);
+  const { data: business } = await db.from("businesses").select("*").eq("id", b.business_id).maybeSingle<Business>();
+  if (business) {
+    await alertOwner(db, business, {
+      title: accept ? `${b.sub_name} took the job` : `${b.sub_name} can't take the job`,
+      body: `${b.services?.name ?? "Job"} on ${new Date(b.starts_at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: business.timezone })}.${accept ? "" : " Open the diary to pass it to someone else."}`,
+      url: "/app/diary",
+      tag: `job-${b.id}`,
+      urgent: !accept,
+    }).catch((err) => console.error("Handoff alert failed", err));
+  }
+  revalidatePath(`/job/${token}`);
+  return { ok: true };
+}

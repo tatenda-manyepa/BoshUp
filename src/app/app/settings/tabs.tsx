@@ -7,6 +7,7 @@ const TABS = [
   { href: "/app/settings/services", label: "Services" },
   { href: "/app/settings/hours", label: "Hours & time off" },
   { href: "/app/settings/automations", label: "Automations" },
+  { href: "/app/settings/team", label: "Team" },
   { href: "/app/settings/whatsapp", label: "WhatsApp" },
   { href: "/app/settings/billing", label: "Plan & billing" },
   { href: "/app/try", label: "Practise with {name}" },
