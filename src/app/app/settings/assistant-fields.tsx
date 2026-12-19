@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { AssistantAvatar, AvatarPicker } from "@/components/assistant-avatar";
+import { AssistantAvatar, AvatarPicker, NameIdea } from "@/components/assistant-avatar";
 import { AVATARS, DEFAULT_AVATAR, isAvatarId } from "@/lib/avatars";
 
 /** Settings: the assistant's name and face, posted as agent_name and agent_avatar. */
@@ -23,7 +23,7 @@ export function AssistantFields({ name: savedName, avatar: savedAvatar }: { name
         <label className="flex-1 text-sm">
           Your assistant&apos;s name
           <input name="agent_name" value={name} onChange={(e) => setName(e.target.value)} className="input mt-1" maxLength={20} required />
-          <span className="hint">Call them anything you like. Picking a face suggests a name, but you can type over it.</span>
+          <span className="hint">Call them anything you like. Each face comes with a name idea you can use or ignore.</span>
         </label>
       </div>
       <input type="hidden" name="agent_avatar" value={avatar} />
@@ -32,7 +32,8 @@ export function AssistantFields({ name: savedName, avatar: savedAvatar }: { name
         <div className="mt-2">
           <AvatarPicker value={avatar} onChange={pick} name={name} />
         </div>
-        <span className="hint">Only you see this, in the app. Customers see your WhatsApp profile photo.</span>
+        <NameIdea avatar={avatar} name={name} onUse={setName} />
+        <span className="hint mt-2 block">Only you see this, in the app. Customers see your WhatsApp profile photo.</span>
       </div>
     </div>
   );

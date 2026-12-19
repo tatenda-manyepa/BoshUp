@@ -41,3 +41,19 @@ export function AvatarPicker({ value, onChange, name = "Jo" }: { value: string; 
     </div>
   );
 }
+
+/** A one-tap name idea for the picked face, shown only when it differs from the current name. */
+export function NameIdea({ avatar, name, onUse }: { avatar: string; name: string; onUse: (name: string) => void }) {
+  const idea = AVATARS.find((a) => a.id === avatar && a.id !== "initial")?.suggestedName;
+  if (!idea || idea === name.trim()) return null;
+  return (
+    <button
+      key={idea}
+      type="button"
+      onClick={() => onUse(idea)}
+      className="mt-2 inline-flex animate-rise items-center gap-1.5 rounded-full border border-sun-500 bg-sun-50 px-3 py-1 text-xs font-semibold text-ink transition duration-200 ease-out hover:-translate-y-0.5"
+    >
+      <span aria-hidden="true">✦</span> Name idea: use &ldquo;{idea}&rdquo;
+    </button>
+  );
+}

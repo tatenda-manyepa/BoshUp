@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { AssistantAvatar, AvatarPicker } from "@/components/assistant-avatar";
+import { AssistantAvatar, AvatarPicker, NameIdea } from "@/components/assistant-avatar";
 import { AVATARS, DEFAULT_AVATAR } from "@/lib/avatars";
 
 /** Sign-up: meet Jo, keep her, or pick your own face and name. */
@@ -98,7 +98,8 @@ export function AssistantStep({
               onChange={(e) => onChange({ avatar, name: e.target.value })}
             />
           </label>
-          <p className="hint mt-2">We suggest a name with each face, but it&apos;s your call: just type over it. Only you see the face, in the app. Customers see your WhatsApp profile photo. You can change all this later in Settings.</p>
+          <NameIdea avatar={avatar} name={name} onUse={(n) => onChange({ avatar, name: n })} />
+          <p className="hint mt-2">Each face comes with a name idea, but it&apos;s your call. Only you see the face, in the app. Customers see your WhatsApp profile photo. You can change all this later in Settings.</p>
         </div>
       )}
     </div>
