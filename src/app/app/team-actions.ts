@@ -187,6 +187,7 @@ const Outside = z
     handoff_note: z.string().trim().max(500).optional().default(""),
     send_via: z.enum(["whatsapp", "text", "email"]).optional().default("whatsapp"),
     tell_customer: z.boolean().optional().default(true),
+    invite_to_team: z.boolean().optional().default(false),
   })
   .refine((v) => v.sub_phone || v.sub_email, { message: "Add their mobile or their email, so we can send them the job." })
   .refine((v) => (v.send_via === "email" ? v.sub_email : v.sub_phone), { message: "Add their details for the way you chose to send it." })
@@ -200,19 +201,31 @@ export type PassResult = { ok: true; sentVia: ("whatsapp" | "text" | "email")[];
  * away: by email, and on WhatsApp from the business's own number once it's
  * connected. If neither could go, the owner gets a ready-made WhatsApp message.
  */
-export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string; send_via?: "whatsapp" | "text" | "email"; tell_customer?: boolean }): Promise<PassResult> {
-  const { business, email: myEmail } = await requireTeamOwner();
+export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string; send_via?: "whatsapp" | "text" | "email"; tell_customer?: boolean; invite_to_team?: boolean }): Promise<PassResult> {
+  const { business, userId, email: myEmail } = await requireTeamOwner();
   if (!hasTeam(business)) return { ok: false, error: "Passing jobs on comes with the Growth plan." };
   const parsed = Outside.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const { sub_name, sub_phone, sub_email, handoff_note, send_via, tell_customer } = parsed.data;
+  const { sub_name, sub_phone, sub_email, handoff_note, send_via, tell_customer, invite_to_team } = parsed.data;
   const { db, booking } = await loadBooking(id, business.id);
   if (!booking) return { ok: false, error: "That booking has gone." };
   const token = newToken();
   const digits = waDigits(sub_phone);
+  // Asked to join the team too: the invite rides along with the job, and the
+  // job page takes them to joining as soon as they say yes.
+  let teamInviteId: string | null = null;
+  if (invite_to_team) {
+    const { data: inv, error: invErr } = await db
+      .from("team_invites")
+      .insert({ business_id: business.id, email: sub_email || null, phone: digits ? `+${digits}` : null, display_name: sub_name, token: newToken(), invited_by: userId })
+      .select("id")
+      .single<{ id: string }>();
+    if (invErr) console.error("Invite with job failed", invErr.message);
+    teamInviteId = inv?.id ?? null;
+  }
   const { error } = await db
     .from("bookings")
-    .update({ assigned_to: null, sub_name, sub_phone: digits ? `+${digits}` : null, sub_email: sub_email || null, handoff_note: handoff_note || null, handoff_token: token, handoff_status: "sent", handoff_at: new Date().toISOString(), handoff_sent_via: null, handoff_via: send_via, sub_reminded_at: null, customer_told: tell_customer ? "pending" : "off" })
+    .update({ assigned_to: null, sub_name, sub_phone: digits ? `+${digits}` : null, sub_email: sub_email || null, handoff_note: handoff_note || null, handoff_token: token, handoff_status: "sent", handoff_at: new Date().toISOString(), handoff_sent_via: null, handoff_via: send_via, sub_reminded_at: null, customer_told: tell_customer ? "pending" : "off", team_invite_id: teamInviteId })
     .eq("id", id);
   if (error) return { ok: false, error: error.message };
 

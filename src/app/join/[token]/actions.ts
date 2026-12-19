@@ -52,6 +52,15 @@ async function addMember(invite: Invite, userId: string, phone: string | null): 
     if (error) return error.message;
   }
   await db.from("team_invites").update({ accepted_at: new Date().toISOString(), accepted_by: userId, code_hash: null }).eq("id", invite.id);
+  // Jobs they said yes to before joining now sit in their own diary.
+  const { data: jobs } = await db.from("bookings").select("id").eq("team_invite_id", invite.id).eq("handoff_status", "accepted").in("status", ["pending", "confirmed"]);
+  for (const j of jobs ?? []) {
+    await db
+      .from("bookings")
+      .update({ assigned_to: userId, sub_name: null, sub_phone: null, sub_email: null, handoff_token: null, handoff_status: null, handoff_via: null })
+      .eq("id", j.id)
+      .then(({ error }) => error && console.error("Moving joined job failed", j.id, error.message));
+  }
   return null;
 }
 

@@ -13,6 +13,9 @@ alter table public.bookings add column if not exists sub_reminded_at timestamptz
 -- or manual (no WhatsApp number connected, so the owner sends it).
 alter table public.bookings add column if not exists customer_told text;
 
+-- A team invite sent with the job: after they say yes, they're asked to join.
+alter table public.bookings add column if not exists team_invite_id uuid references public.team_invites(id) on delete set null;
+
 -- Approval status of each WhatsApp template on this account, by name.
 alter table public.whatsapp_accounts add column if not exists template_statuses jsonb not null default '{}'::jsonb;
 

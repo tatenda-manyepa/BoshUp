@@ -82,7 +82,7 @@ export function PassOn({
     // WhatsApp from your own phone until the business number is connected.
     const tab = via === "whatsapp" && !waConnected ? openWhatsAppTab() : null;
     start(async () => {
-      const r = await passToOutside(id, { sub_name: p.name, sub_phone: p.phone, sub_email: p.email, handoff_note: p.note, send_via: via, tell_customer: tell });
+      const r = await passToOutside(id, { sub_name: p.name, sub_phone: p.phone, sub_email: p.email, handoff_note: p.note, send_via: via, tell_customer: tell, invite_to_team: alsoInvite });
       if (!r.ok) {
         finishWhatsAppTab(tab, null);
         return setMsg({ ok: false, text: r.error });
@@ -99,16 +99,7 @@ export function PassOn({
         finishWhatsAppTab(tab, null);
         m = { ok: true, text: `Saved, but we couldn't send it. Copy this link and send it to ${p.name}:`, link: r.link };
       }
-      // Also on the team: the invite goes by email or text (one WhatsApp at a time).
-      if (alsoInvite) {
-        const inviteVia: Via = p.email.trim() ? "email" : smsOn ? "text" : "whatsapp";
-        const ir = await inviteFromJob({ name: p.name, phone: p.phone, email: p.email, via: inviteVia });
-        m.text += ir.ok
-          ? ir.emailed || ir.texted
-            ? ` Their team invite went ${ir.emailed ? "by email" : "by text"} too.`
-            : " Their team invite is in Settings › Team, ready to send."
-          : ` The team invite didn't go: ${ir.error}`;
-      }
+      if (alsoInvite) m.text += ` After they say yes, they'll be asked to join your team. They show in Settings › Team now.`;
       setMsg(m);
       setP(blank);
       setAlsoInvite(false);
@@ -197,7 +188,7 @@ export function PassOn({
               {tellBox}
               <label className="flex cursor-pointer items-start gap-2 text-xs text-muted">
                 <input type="checkbox" checked={alsoInvite} onChange={(e) => setAlsoInvite(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-brand-700" />
-                <span>Also invite them to my team (free for them), so next time they get jobs in the app</span>
+                <span>Also invite them to my team (free for them). After they say yes, they&apos;re taken straight to joining, and this job moves into their own diary.</span>
               </label>
               <div className="flex justify-between gap-2">
                 <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setMode("menu")}>Back</button>

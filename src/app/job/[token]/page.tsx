@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Logo } from "@/components/ui";
 import { fmtTime } from "@/lib/format";
+import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { inviteState } from "@/lib/team";
 import { Respond } from "./respond";
 
 export const metadata: Metadata = { title: "A job for you", robots: { index: false, follow: false } };
@@ -19,6 +21,7 @@ type Row = {
   customers: { name: string | null; phone: string | null } | null;
   services: { name: string } | null;
   businesses: { name: string; owner_name: string | null; owner_mobile: string | null; timezone: string } | null;
+  team_invites: { token: string; created_at: string; accepted_at: string | null; revoked_at: string | null } | null;
 };
 
 /** The page a tradesperson outside BoshUp! opens to see a job passed to them. */
@@ -28,7 +31,7 @@ export default async function JobPage({ params }: PageProps<"/job/[token]">) {
   const { data: b } = valid
     ? await createAdminClient()
         .from("bookings")
-        .select("starts_at, ends_at, status, postcode, address, job_details, sub_name, handoff_note, handoff_status, customers(name, phone), services(name), businesses(name, owner_name, owner_mobile, timezone)")
+        .select("starts_at, ends_at, status, postcode, address, job_details, sub_name, handoff_note, handoff_status, customers(name, phone), services(name), businesses(name, owner_name, owner_mobile, timezone), team_invites(token, created_at, accepted_at, revoked_at)")
         .eq("handoff_token", token)
         .maybeSingle<Row>()
     : { data: null };
@@ -65,7 +68,7 @@ export default async function JobPage({ params }: PageProps<"/job/[token]">) {
             {b.status === "cancelled" ? (
               <p className="mt-6 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">This job has been cancelled.</p>
             ) : (
-              <Respond token={token} status={b.handoff_status} />
+              <Respond token={token} status={b.handoff_status} joinUrl={b.team_invites && inviteState(b.team_invites) === "ok" ? `${env.appUrl()}/join/${b.team_invites.token}?from=job` : null} />
             )}
             <p className="mt-6 text-xs text-muted">
               {b.handoff_status === "accepted" ? "The customer's details are shown because you said yes. Please only use them for this job." : "The customer's contact details show once you say yes."}

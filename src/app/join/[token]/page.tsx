@@ -11,8 +11,9 @@ import { JoinForm } from "./join-form";
 export const metadata: Metadata = { title: "Join the team", robots: { index: false, follow: false } };
 
 /** Where a team invite link lands. */
-export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
+export default async function JoinPage({ params, searchParams }: PageProps<"/join/[token]">) {
   const { token } = await params;
+  const fromJob = (await searchParams).from === "job";
   const valid = /^[A-Za-z0-9_-]{30,}$/.test(token);
   const { data: invite } = valid
     ? await createAdminClient()
@@ -40,6 +41,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
           </>
         ) : (
           <>
+            {fromJob && <p className="mb-4 rounded-xl bg-green-50 px-3 py-2 text-sm text-green-800">Thanks for taking the job! One more step: join the team so it goes in your own diary.</p>}
             <p className="eyebrow">You&apos;re invited</p>
             <h1 className="h1 mt-1 text-2xl">
               {invite.display_name ? `${invite.display_name}, join` : "Join"} {invite.businesses.name} on BoshUp!
