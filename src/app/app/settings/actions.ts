@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireBusiness } from "@/lib/auth";
+import { isAvatarId } from "@/lib/avatars";
 import { checkPostcode, normalisePostcode } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveConnection } from "@/lib/whatsapp/connection";
@@ -14,6 +15,7 @@ const General = z.object({
   name: z.string().trim().min(2).max(80),
   owner_name: z.string().trim().max(60).optional(),
   agent_name: z.string().trim().min(2, "Give your assistant a name (2 to 20 letters).").max(20).regex(/^[\p{L}\p{N} .'!-]+$/u, "Keep your assistant's name to letters and numbers.").optional(),
+  agent_avatar: z.string().refine(isAvatarId, "Pick one of the faces.").optional(),
   owner_mobile: z.string().trim().max(20).optional(),
   home_postcode: z.string().trim().max(10).optional(),
   trade: z.string().trim().max(200).optional(),
@@ -47,6 +49,7 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
     name: g.name,
     owner_name: g.owner_name || null,
     ...(g.agent_name ? { agent_name: g.agent_name } : {}),
+    ...(g.agent_avatar ? { agent_avatar: g.agent_avatar } : {}),
     owner_mobile: mobile,
     trade: g.trade || null,
     work_mode: g.work_mode,

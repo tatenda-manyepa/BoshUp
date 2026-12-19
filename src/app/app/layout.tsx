@@ -84,7 +84,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
           <Nav needsYou={needsYou} />
         </div>
       )}
-      {!locked && <JoPanel name={business.agent_name || "Jo"} />}
+      {!locked && <JoPanel name={business.agent_name || "Jo"} avatar={business.agent_avatar} />}
     </div>
   );
 }

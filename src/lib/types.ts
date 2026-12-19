@@ -27,6 +27,8 @@ export type Business = {
   booking_mode: BookingMode;
   agent_enabled: boolean;
   agent_name: string;
+  /** Face picked for the assistant (see src/lib/avatars.ts); added in 0010. */
+  agent_avatar?: string | null;
   faqs: string | null;
   cancellation_policy: string | null;
   plan: Plan;

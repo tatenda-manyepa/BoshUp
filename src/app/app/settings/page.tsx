@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantFields } from "./assistant-fields";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { requireBusiness } from "@/lib/auth";
@@ -37,11 +38,7 @@ export default async function GeneralSettings() {
           <input name="owner_mobile" defaultValue={b.owner_mobile ?? ""} className="input mt-1" inputMode="tel" />
           <span className="hint">For your account checks, and a backup for alerts if app alerts are off.</span>
         </label>
-        <label className="text-sm">
-          Your assistant&apos;s name
-          <input name="agent_name" defaultValue={b.agent_name || "Jo"} className="input mt-1" maxLength={20} required />
-          <span className="hint">What customers and you call your assistant, e.g. Jo.</span>
-        </label>
+        <AssistantFields name={b.agent_name || "Jo"} avatar={b.agent_avatar || "jo"} />
         <label className="text-sm">
           What you do
           <input name="trade" defaultValue={b.trade ?? ""} className="input mt-1" placeholder="e.g. Tiler" />

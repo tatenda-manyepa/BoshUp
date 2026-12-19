@@ -1,4 +1,5 @@
 "use server";
+import { isAvatarId } from "@/lib/avatars";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
@@ -29,6 +30,8 @@ const Setup = z.object({
   postcode: z.string().trim().max(10).optional().default(""),
   travelRadiusMiles: z.number().int().min(1).max(100),
   bookingMode: z.enum(["approve", "auto"]),
+  agentName: z.string().trim().min(2, "Give your assistant a name (2 to 20 letters).").max(20).regex(/^[\p{L}\p{N} .'!-]+$/u, "Keep your assistant's name to letters and numbers.").default("Jo"),
+  agentAvatar: z.string().refine(isAvatarId, "Pick one of the faces.").default("jo"),
   services: z
     .array(
       z.object({
@@ -117,6 +120,8 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
       trade: trades.join(" & "),
       work_mode: s.workMode,
       owner_name: s.ownerName,
+      agent_name: s.agentName,
+      agent_avatar: s.agentAvatar,
       owner_mobile: ownerMobile,
       owner_mobile_verified_at: mobileVerifiedAt,
       legal_type: s.legalType,

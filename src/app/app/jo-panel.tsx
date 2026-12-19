@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import type { JoTurn } from "@/lib/jo/run";
 import { askJo, clearJo, openJo, type JoState } from "./jo-actions";
 
@@ -26,19 +27,8 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-/** Jo's photo (the same as on the product site), with her initial underneath in case it doesn't load. */
-function JoMark({ className = "", name = "Jo" }: { className?: string; name?: string }) {
-  return (
-    <span className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-sun-500 to-sun-600 font-display font-extrabold text-ink ${className}`} aria-hidden="true">
-      {name.slice(0, 1).toUpperCase()}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/jo.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" onError={(e) => e.currentTarget.remove()} />
-    </span>
-  );
-}
-
 /** Jo, the owner's assistant: a button on every app screen and a chat panel. */
-export function JoPanel({ name = "Jo" }: { name?: string }) {
+export function JoPanel({ name = "Jo", avatar = "jo" }: { name?: string; avatar?: string | null }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<JoState | null>(null);
   const [messages, setMessages] = useState<JoTurn[]>([]);
@@ -148,7 +138,7 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
         aria-controls="jo-panel"
         className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full bg-brand-700 py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_20px_40px_-18px_rgba(6,15,31,0.7)] transition duration-300 ease-out hover:-translate-y-0.5 md:bottom-6 md:right-6"
       >
-        <JoMark name={name} className="h-8 w-8 text-xs" />
+        <AssistantAvatar avatar={avatar} name={name} className="h-8 w-8 text-xs" />
         {open ? "Close" : `Ask ${name}`}
       </button>
 
@@ -161,7 +151,7 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
         >
           <header className="flex items-center justify-between gap-3 bg-brand-700 px-4 py-3 text-white">
             <div className="flex items-center gap-3">
-              <JoMark name={name} className="h-11 w-11 text-base" />
+              <AssistantAvatar avatar={avatar} name={name} className="h-11 w-11 text-base" />
               <div>
                 <p className="font-display text-lg font-bold leading-tight tracking-[-0.01em]">{name}</p>
                 <p className="flex items-center gap-1.5 text-xs text-white/70">
@@ -204,7 +194,7 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
             <>
               <div className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
                 <div className="flex animate-pop gap-2">
-                  <JoMark name={name} className="mt-0.5 h-7 w-7 text-[10px]" />
+                  <AssistantAvatar avatar={avatar} name={name} className="mt-0.5 h-7 w-7 text-[10px]" />
                   <p className="max-w-[85%] rounded-2xl rounded-tl-md bg-white px-3.5 py-2.5 text-sm shadow-sm">{state.greeting}</p>
                 </div>
                 {messages.map((m, i) =>
@@ -214,7 +204,7 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
                     </div>
                   ) : (
                     <div key={i} className="flex animate-pop gap-2">
-                      <JoMark name={name} className="mt-0.5 h-7 w-7 text-[10px]" />
+                      <AssistantAvatar avatar={avatar} name={name} className="mt-0.5 h-7 w-7 text-[10px]" />
                       <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-md bg-white px-3.5 py-2.5 text-sm shadow-sm">
                         <Linked text={m.body} />
                       </p>
@@ -223,7 +213,7 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
                 )}
                 {thinking && (
                   <div className="flex gap-2">
-                    <JoMark name={name} className="mt-0.5 h-7 w-7 text-[10px]" />
+                    <AssistantAvatar avatar={avatar} name={name} className="mt-0.5 h-7 w-7 text-[10px]" />
                     <p className="inline-flex items-center gap-1 rounded-2xl bg-white px-3.5 py-3 shadow-sm" aria-label={`${name} is thinking`}>
                       <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted" />
                       <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted [animation-delay:200ms]" />
