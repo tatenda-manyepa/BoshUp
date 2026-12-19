@@ -4,7 +4,7 @@ import { requireBusiness } from "@/lib/auth";
 import { SettingsTabs } from "../settings/tabs";
 import { TestChat } from "./test-chat";
 
-export const metadata: Metadata = { title: "Try BoshUp!" };
+export const metadata: Metadata = { title: "Practise with Jo" };
 
 export default async function TryPage() {
   const { supabase, business, userId } = await requireBusiness();
@@ -24,11 +24,11 @@ export default async function TryPage() {
     <>
       <PageHeader
         eyebrow="Settings"
-        title="Try BoshUp!"
-        subtitle="Chat as a customer would. BoshUp! uses your real services, hours and diary. Test bookings are marked Test and cleared when you start again."
+        title={`Practise with ${business.agent_name || "Jo"}`}
+        subtitle={`Chat as a customer would, before you connect WhatsApp. ${business.agent_name || "Jo"} uses your real services, hours and diary. Test bookings are marked Test and cleared when you start again.`}
       />
       <SettingsTabs />
-      <TestChat sessionId={sessionId} messages={(messages ?? []) as never} businessName={business.name} />
+      <TestChat assistant={business.agent_name || "Jo"} sessionId={sessionId} messages={(messages ?? []) as never} businessName={business.name} />
     </>
   );
 }

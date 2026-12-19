@@ -10,8 +10,12 @@ export default async function ServicesPage() {
   const { data } = await supabase.from("services").select("*").eq("business_id", business.id).eq("active", true).order("sort").order("created_at");
   return (
     <>
-      <p className="mb-4 text-sm text-muted">BoshUp! only offers and prices what&apos;s listed here.</p>
-      <ServiceEditor services={(data ?? []) as Service[]} />
+      <p className="mb-4 text-sm text-muted">Jo only offers and prices what&apos;s listed here.</p>
+      <ServiceEditor
+        services={(data ?? []) as Service[]}
+        worksBothWays={business.work_mode === "both"}
+        trades={(business.trade ?? "").split(/\s*(?:&|,)\s*/).map((t) => t.trim()).filter(Boolean)}
+      />
     </>
   );
 }

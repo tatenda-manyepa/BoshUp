@@ -1,6 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { recordInbound, respond } from "@/lib/conversations";
+import { deliver, recordInbound, respond } from "@/lib/conversations";
+import { optKeyword } from "@/lib/job-message-rules";
+import { handleOwnerMessage, isOwnerSender } from "@/lib/owner-whatsapp";
+import type { Business } from "@/lib/types";
 import { MEDIA_BUCKET, mediaPath, type MediaKind, type StoredMedia } from "@/lib/media";
 import { downloadMedia, markRead, waIdToE164 } from "./api";
 
@@ -122,8 +125,24 @@ export async function processWebhook(db: SupabaseClient, payload: WebhookPayload
         .select("access_token")
         .eq("business_id", account.business_id)
         .maybeSingle();
+      const { data: business } = await db.from("businesses").select("*").eq("id", account.business_id).maybeSingle<Business>();
 
       for (const m of value.messages) {
+        // The owner texting their own business number: Jo answers them as their assistant.
+        if (business && secret && isOwnerSender(business, m.from)) {
+          const media = mediaOf(m);
+          await markRead(phoneNumberId, secret.access_token, m.id);
+          await handleOwnerMessage(db, {
+            business,
+            phoneNumberId,
+            token: secret.access_token,
+            waId: m.from,
+            waMessageId: m.id,
+            text: media ? (m[media.kind] as WaMedia | undefined)?.caption ?? "" : messageText(m),
+            isMedia: Boolean(media),
+          });
+          continue;
+        }
         const body = messageText(m);
         if (!body) continue;
         const profileName = value.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
@@ -142,6 +161,21 @@ export async function processWebhook(db: SupabaseClient, payload: WebhookPayload
         const media = mediaOf(m);
         if (media && secret) {
           await saveMedia(db, secret.access_token, { businessId: account.business_id, conversationId: stored.conversation.id, messageId: stored.messageId, waMessageId: m.id }, media);
+        }
+        // STOP / START: no more reminders or follow-ups, or back on.
+        const opt = m.type === "text" ? optKeyword(body) : null;
+        if (opt) {
+          await db.from("customers").update({ opted_out_at: opt === "stop" ? new Date().toISOString() : null }).eq("id", stored.customer.id);
+          const name = business?.name ?? "us";
+          await deliver(
+            db,
+            stored.conversation,
+            "agent",
+            opt === "stop"
+              ? `Done. You won't get reminders or follow-up messages from ${name}. You can still message here any time to book. Reply START to turn them back on.`
+              : `You're back on. You'll get reminders and follow-ups from ${name} again. Reply STOP any time to stop them.`,
+          );
+          continue;
         }
         await respond(db, stored.conversation.id);
       }

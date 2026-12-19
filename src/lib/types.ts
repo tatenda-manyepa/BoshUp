@@ -1,5 +1,7 @@
 export type BookingMode = "approve" | "auto";
 export type WorkMode = "mobile" | "premises" | "both";
+/** Where a service happens, for businesses that work both ways (migration 0007). */
+export type ServiceLocation = "any" | "customer" | "business";
 export type Plan = "trial" | "starter" | "pro" | "growth" | "cancelled";
 
 export type Business = {
@@ -53,6 +55,9 @@ export type Business = {
   job_checklist?: string[] | null;
   feedback_questions?: string[] | null;
   aftercare_message?: string | null;
+  // Batch 1 (migration 0008).
+  google_review_url?: string | null;
+  owner_wa_last_inbound_at?: string | null;
   // Trust and safety (migration 0006). Only KAI-TEQ changes these.
   whatsapp_off_at?: string | null;
   whatsapp_off_reason?: string | null;
@@ -72,6 +77,10 @@ export type Service = {
   price_note: string | null;
   deposit_pence: number;
   questions: string[];
+  /** Missing on rows from before migration 0007: treat as "any". */
+  location?: ServiceLocation;
+  /** Which of the owner's trades this is, when they do more than one (migration 0008). */
+  trade?: string | null;
   active: boolean;
   sort: number;
 };
@@ -95,6 +104,8 @@ export type Customer = {
   lat: number | null;
   lng: number | null;
   notes: string | null;
+  /** Replied STOP: no reminders or follow-ups (migration 0008). */
+  opted_out_at?: string | null;
   created_at: string;
 };
 

@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import { PageHeader, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { fmtTime } from "@/lib/format";
+import { dayRoute } from "@/lib/route";
 import { CancelButton } from "../booking-actions";
 import { NewBooking } from "./new-booking";
 
@@ -16,6 +17,8 @@ type Row = {
   status: string;
   source: string;
   postcode: string | null;
+  lat: number | null;
+  lng: number | null;
   job_details: string | null;
   conversation_id: string | null;
   customers: { name: string | null; phone: string | null } | null;
@@ -33,7 +36,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
 
   let query = supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, customers(name, phone), services(name)")
+    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, customers(name, phone), services(name)")
     .eq("business_id", business.id)
     .gte("starts_at", weekStart.toUTC().toISO()!)
     .lt("starts_at", weekEnd.toUTC().toISO()!)
@@ -66,11 +69,24 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
         {days.map((day) => {
           const list = (bookings ?? []).filter((b) => DateTime.fromISO(b.starts_at, { zone: tz }).hasSame(day, "day"));
           const isToday = day.hasSame(DateTime.now().setZone(tz), "day");
+          const route = dayRoute(list.filter((b) => b.status !== "cancelled"));
           return (
             <section key={day.toISODate()}>
               <h2 className={`mb-2 text-sm font-semibold ${isToday ? "eyebrow" : "text-muted"}`}>
                 {day.toFormat("cccc d LLLL")}{isToday ? " · Today" : ""}
               </h2>
+              {route.areas.length > 0 && (
+                <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+                  {route.areas.map((a) => (
+                    <span key={a.area} className="chip bg-brand-50 text-brand-700">
+                      {a.area}
+                      {a.jobs > 1 ? ` × ${a.jobs}` : ""}
+                    </span>
+                  ))}
+                  {route.driveMinutes > 0 && <span>About {route.driveMinutes} min driving between jobs</span>}
+                  {route.zigzag && <span className="text-amber-800">Back and forth between areas: Jo will offer new jobs near these first.</span>}
+                </p>
+              )}
               {list.length ? (
                 <div className="space-y-2">
                   {list.map((b) => (

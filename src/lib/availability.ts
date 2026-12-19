@@ -31,7 +31,7 @@ export type AvailabilityInput = {
   perDay?: number;
 };
 
-export type Slot = { start: string; end: string; label: string };
+export type Slot = { start: string; end: string; label: string; /** Already working close by that day. */ nearby?: boolean };
 
 type Interval = { start: number; end: number; location?: LatLng | null };
 
@@ -123,6 +123,30 @@ export function findSlots(input: AvailabilityInput): Slot[] {
     }
   }
   return slots;
+}
+
+/** Travel this short (minutes) to another job the same day counts as "in the area". */
+export const NEARBY_MINUTES = 20;
+
+/**
+ * Route-smart ordering: from a wide list of free slots, offer up to two on
+ * days the owner is already working nearby (fewer miles, more jobs), then the
+ * earliest others. Returned in time order, marked `nearby`.
+ */
+export function preferNearby(input: Pick<AvailabilityInput, "timezone" | "busy" | "location">, slots: Slot[], limit = 6, maxNearby = 2): Slot[] {
+  if (!input.location) return slots.slice(0, limit);
+  const here = input.location;
+  const located = input.busy.filter((b) => b.location);
+  const marked = slots.map((s) => {
+    const day = DateTime.fromISO(s.start, { zone: input.timezone });
+    const nearby = located.some((b) => DateTime.fromMillis(toMillis(b.start), { zone: input.timezone }).hasSame(day, "day") && travelMinutes(here, b.location!) <= NEARBY_MINUTES);
+    return nearby ? { ...s, nearby: true } : s;
+  });
+  const near = marked.filter((s) => s.nearby).slice(0, maxNearby);
+  const rest = marked.filter((s) => !near.includes(s));
+  // Keep the earliest few too, spread over days as findSlots chose them.
+  const picked = [...near, ...rest.slice(0, Math.max(0, limit - near.length))];
+  return picked.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 }
 
 export type SlotCheck = { ok: true } | { ok: false; reason: string };

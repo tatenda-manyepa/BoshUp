@@ -7,7 +7,7 @@ type Msg = { id: string; direction: "in" | "out"; body: string; author: string }
 
 const STARTERS = ["Hi, are you free this week?", "How much do you charge?", "Can I book for Saturday morning?"];
 
-export function TestChat({ sessionId, messages, businessName }: { sessionId: string; messages: Msg[]; businessName: string }) {
+export function TestChat({ sessionId, messages, businessName, assistant = "Jo" }: { sessionId: string; messages: Msg[]; businessName: string; assistant?: string }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [optimistic, setOptimistic] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function TestChat({ sessionId, messages, businessName }: { sessionId: str
           <span className="grid h-9 w-9 place-items-center rounded-full bg-sun-500 font-display text-sm font-extrabold text-ink" aria-hidden="true">B!</span>
           <div>
           <p className="font-semibold">{businessName}</p>
-          <p className="text-xs text-white/80">Test chat · answered by BoshUp!</p>
+          <p className="text-xs text-white/80">Test chat · answered by {assistant}</p>
           </div>
         </div>
         <button
@@ -71,7 +71,7 @@ export function TestChat({ sessionId, messages, businessName }: { sessionId: str
             <div className="flex animate-pop justify-end">
               <p className="max-w-[85%] whitespace-pre-wrap rounded-xl bg-wa-bubble px-3 py-2 text-sm shadow-sm">{optimistic}</p>
             </div>
-            <p className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label="BoshUp! is typing">
+            <p className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label={`${assistant} is typing`}>
               <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted" />
               <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted [animation-delay:200ms]" />
               <span className="h-1.5 w-1.5 animate-blink rounded-full bg-muted [animation-delay:400ms]" />

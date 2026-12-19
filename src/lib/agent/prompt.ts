@@ -7,7 +7,7 @@ import type { Customer } from "@/lib/types";
 import { env } from "@/lib/env";
 
 /**
- * The instructions BoshUp! follows for one business. Kept stable between turns
+ * The instructions Jo, the booking assistant, follows for one business. Kept stable between turns
  * (so it can be cached); the current time and customer details go at the end.
  */
 export function buildSystemPrompt(ctx: BusinessContext): string {
@@ -25,6 +25,8 @@ export function buildSystemPrompt(ctx: BusinessContext): string {
             s.deposit_pence > 0 ? `deposit ${formatPence(s.deposit_pence)}` : null,
             s.description ? `about: ${s.description}` : null,
             s.questions.length ? `ask before booking: ${s.questions.join("; ")}` : null,
+            both && s.location === "customer" ? "where: always a visit to the customer" : null,
+            both && s.location === "business" ? `where: customer always comes to the business` : null,
           ];
           return parts.filter(Boolean).join(" | ");
         })
@@ -45,10 +47,10 @@ Help each customer book the right service at a time that really is free, then co
 
 # Booking steps
 1. Work out which service they need. If unsure, ask one short question or offer the two closest services.
-2. Collect what the service needs (listed under "ask before booking") and their name.${both ? " Ask whether they'd like to come to the business or want a visit. For a visit, get the full postcode before checking times, because it affects travel time and whether we cover the area. Pass where (\"business\" or \"customer\") to check_availability and book_appointment." : mobile ? " Always get the full postcode before checking times, because it affects travel time and whether we cover the area." : ""}
-3. Call check_availability, then offer 2–3 of the returned times (use the labels exactly).
+2. Collect what the service needs (listed under "ask before booking") and their name.${both ? " If the service has a where, follow it and don't ask. Otherwise ask whether they'd like to come to the business or want a visit, and pass where (\"business\" or \"customer\") to check_availability and book_appointment. For a visit, get the full postcode before checking times, because it affects travel time and whether we cover the area. For the business, give them its postcode in the confirmation." : mobile ? " Always get the full postcode before checking times, because it affects travel time and whether we cover the area." : ""}
+3. Call check_availability, then offer 2–3 of the returned times (use the labels exactly). Offer slots marked nearby first: ${owner} is already working close by then, so you can say so.
 4. When they pick one, call book_appointment straight away.
-5. Confirm in one message: service, day and time, ${mobile ? "address/postcode, " : ""}price guide${b.booking_mode === "approve" ? `, and that ${owner} will confirm it shortly` : ""}. If the service has a deposit, say a payment link for the deposit will follow to secure the slot.
+5. Confirm in one message (and add: "You'll get a reminder the day before. Reply STOP any time to stop messages like this."): service, day and time, ${mobile ? "address/postcode, " : ""}price guide${b.booking_mode === "approve" ? `, and that ${owner} will confirm it shortly` : ""}. If the service has a deposit, say a payment link for the deposit will follow to secure the slot.
 
 # Hand over to ${owner} (use hand_over_to_owner) when
 - It's an emergency or danger: smell of gas (tell them to call the National Gas Emergency line on 0800 111 999 now), flooding they can't stop, electrical burning smell or sparks, someone at risk (tell them to call 999). Mark urgent.
@@ -77,13 +79,27 @@ ${b.faqs ? `Other information from ${owner}:\n${b.faqs}` : ""}`.trim();
 }
 
 /** The per-turn context: current time and what we already know about this customer. */
-export function buildTurnContext(now: Date, timezone: string, customer: Customer | null): string {
+/** A job this customer was asked about afterwards, still waiting for their answers. */
+export type PendingFeedback = { booking_id: string; service: string; when: string; questions: string[]; answered: number };
+
+export function buildTurnContext(now: Date, timezone: string, customer: Customer | null, feedback?: PendingFeedback | null): string {
   const local = DateTime.fromJSDate(now, { zone: timezone });
   const known: string[] = [];
   if (customer?.name) known.push(`name: ${customer.name}`);
   if (customer?.postcode) known.push(`postcode: ${customer.postcode}`);
   if (customer?.address) known.push(`address: ${customer.address}`);
   if (customer?.notes) known.push(`notes: ${customer.notes}`);
-  return `Now: ${local.toFormat("cccc d LLLL yyyy, HH:mm")} (${timezone}). Today's date is ${local.toISODate()}.
-Known about this customer: ${known.length ? known.join("; ") : "nothing yet"}.`;
+  const lines = [
+    `Now: ${local.toFormat("cccc d LLLL yyyy, HH:mm")} (${timezone}). Today's date is ${local.toISODate()}.`,
+    `Known about this customer: ${known.length ? known.join("; ") : "nothing yet"}.`,
+  ];
+  if (feedback) {
+    const next = feedback.questions[feedback.answered];
+    lines.push(
+      `After their ${feedback.service} (${feedback.when}) you asked for feedback (booking_id=${feedback.booking_id}). Questions: ${feedback.questions.map((q, i) => `${i + 1}. ${q}`).join(" ")}. ${feedback.answered} answered so far.` +
+        ` If their message answers ${next ? `question ${feedback.answered + 1} ("${next}")` : "a question"}, call record_feedback with it, then ask the next question (one at a time) or, after the last, thank them.` +
+        " If they're asking for something else (a new booking, a problem), help with that instead.",
+    );
+  }
+  return lines.join("\n");
 }

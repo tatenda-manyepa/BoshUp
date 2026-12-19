@@ -31,10 +31,11 @@ export default async function InboxPage() {
     .limit(100)
     .returns<Row[]>();
 
+  const aName = business.agent_name || "Jo";
   return (
     <>
       <AutoRefresh />
-      <PageHeader title="Inbox" subtitle="Every WhatsApp chat BoshUp! has handled. Jump in any time." />
+      <PageHeader title="Inbox" subtitle={`Every WhatsApp chat ${aName} has handled. Jump in any time.`} />
       <InboxTabs active="chats" />
       {data?.length ? (
         <div className="card divide-y divide-line p-0">
@@ -53,7 +54,7 @@ export default async function InboxPage() {
                   </span>
                   {last && (
                     <span className="block truncate text-sm text-muted">
-                      {last.author === "agent" ? "BoshUp!: " : last.author === "owner" ? "You: " : ""}
+                      {last.author === "agent" ? `${aName}: ` : last.author === "owner" ? "You: " : ""}
                       {last.body || "Photo or voice note"}
                     </span>
                   )}
@@ -65,7 +66,7 @@ export default async function InboxPage() {
         </div>
       ) : (
         <Empty title="No chats yet">
-          When a customer messages your WhatsApp, BoshUp! replies and the chat appears here. Meanwhile, <Link className="link" href="/app/try">try BoshUp! yourself</Link>.
+          When a customer messages your WhatsApp, {aName} replies and the chat appears here. Meanwhile, <Link className="link" href="/app/try">practise with {aName} yourself</Link>.
         </Empty>
       )}
     </>

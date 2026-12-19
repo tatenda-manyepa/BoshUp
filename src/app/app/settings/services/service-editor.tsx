@@ -7,7 +7,9 @@ import { archiveService, saveService } from "../actions";
 
 const pounds = (p: number | null) => (p == null ? "" : String(p / 100));
 
-function ServiceFields({ s }: { s?: Service }) {
+const WHERE_LABEL: Record<string, string> = { customer: "I go to them", business: "They come to me" };
+
+function ServiceFields({ s, worksBothWays, trades }: { s?: Service; worksBothWays: boolean; trades: string[] }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {s && <input type="hidden" name="id" value={s.id} />}
@@ -19,14 +21,38 @@ function ServiceFields({ s }: { s?: Service }) {
       <label className="text-sm sm:col-span-2">Price note (optional)<input name="price_note" defaultValue={s?.price_note ?? ""} className="input mt-1" placeholder="e.g. plus parts, per hour" /></label>
       <label className="text-sm sm:col-span-2">Description (optional)<input name="description" defaultValue={s?.description ?? ""} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">
-        Questions BoshUp! asks before booking (one per line)
+        Questions Jo asks before booking (one per line)
         <textarea name="questions" rows={3} defaultValue={s?.questions.join("\n")} className="input mt-1" />
       </label>
+      {trades.length > 1 ? (
+        <label className="text-sm sm:col-span-2">
+          Which trade
+          <select name="trade" defaultValue={s?.trade ?? trades[0]} className="input mt-1">
+            {[...new Set([...trades, ...(s?.trade ? [s.trade] : [])])].map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <input type="hidden" name="trade" value={s?.trade ?? trades[0] ?? ""} />
+      )}
+      {worksBothWays ? (
+        <label className="text-sm sm:col-span-2">
+          Where it happens
+          <select name="location" defaultValue={s?.location ?? "any"} className="input mt-1">
+            <option value="any">Jo asks the customer</option>
+            <option value="customer">I go to them</option>
+            <option value="business">They come to me</option>
+          </select>
+        </label>
+      ) : (
+        <input type="hidden" name="location" value={s?.location ?? "any"} />
+      )}
     </div>
   );
 }
 
-export function ServiceEditor({ services }: { services: Service[] }) {
+export function ServiceEditor({ services, worksBothWays, trades }: { services: Service[]; worksBothWays: boolean; trades: string[] }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
@@ -35,7 +61,7 @@ export function ServiceEditor({ services }: { services: Service[] }) {
         editing === s.id ? (
           <div key={s.id} className="card">
             <ActionForm action={saveService}>
-              <ServiceFields s={s} />
+              <ServiceFields s={s} worksBothWays={worksBothWays} trades={trades} />
             </ActionForm>
             <button className="mt-2 text-sm text-muted" onClick={() => setEditing(null)}>Close</button>
           </div>
@@ -46,6 +72,8 @@ export function ServiceEditor({ services }: { services: Service[] }) {
               <p className="text-sm text-muted">
                 {s.duration_minutes} min · {priceText(s)}
                 {s.deposit_pence > 0 ? ` · £${s.deposit_pence / 100} deposit` : ""}
+                {worksBothWays && s.location && WHERE_LABEL[s.location] ? ` · ${WHERE_LABEL[s.location]}` : ""}
+                {trades.length > 1 && s.trade ? ` · ${s.trade}` : ""}
               </p>
               {s.questions.length > 0 && <p className="mt-1 text-xs text-muted">Asks: {s.questions.join(" · ")}</p>}
             </div>
@@ -60,7 +88,7 @@ export function ServiceEditor({ services }: { services: Service[] }) {
         <div className="card">
           <h2 className="h2 mb-3">New service</h2>
           <ActionForm action={saveService} submitLabel="Add service">
-            <ServiceFields />
+            <ServiceFields worksBothWays={worksBothWays} trades={trades} />
           </ActionForm>
           <button className="mt-2 text-sm text-muted" onClick={() => setEditing(null)}>Close</button>
         </div>

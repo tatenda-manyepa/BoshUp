@@ -1,16 +1,33 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { sendDueChecklists, sendDueFollowups } from "@/lib/job-messages";
 import { sendDueReminders } from "@/lib/reminders";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-/** Called every 15 minutes by the Supabase scheduled job (see migration 0004). */
+/**
+ * Called every 15 minutes by the Supabase scheduled job (see migration 0004):
+ * day-before reminders, the owner's pre-job checklist and after-job follow-ups.
+ */
 export async function POST(request: Request) {
   const secret = env.cronSecret();
   if (!secret || request.headers.get("x-cron-secret") !== secret) {
     return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   }
-  const run = await sendDueReminders(createAdminClient());
-  return NextResponse.json(run);
+  const db = createAdminClient();
+  const settle = async <T,>(name: string, job: () => Promise<T>) => {
+    try {
+      return await job();
+    } catch (err) {
+      console.error(`Cron ${name} failed`, err);
+      return { error: String(err instanceof Error ? err.message : err) };
+    }
+  };
+  const [reminders, checklists, followups] = await Promise.all([
+    settle("reminders", () => sendDueReminders(db)),
+    settle("checklists", () => sendDueChecklists(db)),
+    settle("followups", () => sendDueFollowups(db)),
+  ]);
+  return NextResponse.json({ reminders, checklists, followups });
 }

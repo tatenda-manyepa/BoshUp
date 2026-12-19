@@ -8,7 +8,7 @@ export type MoneyBooking = {
   starts_at: string;
   status: string;
   source: string;
-  services: { name: string; price_from_pence: number | null } | null;
+  services: { name: string; price_from_pence: number | null; trade?: string | null } | null;
 };
 
 export type Total = { pence: number; jobs: number; unpriced: number };
@@ -29,11 +29,17 @@ export function moneySummary(bookings: MoneyBooking[], timezone: string, now = n
   const lastMonthStart = monthStart.minus({ months: 1 });
   const out = { thisWeek: empty(), thisMonth: empty(), lastMonth: empty(), bookedAhead: empty() };
   const byService = new Map<string, Total>();
+  const byTrade = new Map<string, Total>();
+  const sixtyDaysAgo = today.minus({ days: 60 });
 
   for (const b of bookings) {
     if (b.source === "test") continue;
     const start = DateTime.fromISO(b.starts_at, { zone: timezone });
     if (b.status === "completed") {
+      if (start >= sixtyDaysAgo && start <= today) {
+        const trade = b.services?.trade?.trim() || "Other";
+        add(byTrade.get(trade) ?? byTrade.set(trade, empty()).get(trade)!, b);
+      }
       if (start >= weekStart && start <= today) add(out.thisWeek, b);
       if (start >= monthStart && start <= today) {
         add(out.thisMonth, b);
@@ -46,7 +52,8 @@ export function moneySummary(bookings: MoneyBooking[], timezone: string, now = n
     }
   }
   const topServices = [...byService.entries()].map(([name, t]) => ({ name, ...t })).sort((a, b) => b.pence - a.pence || b.jobs - a.jobs);
-  return { ...out, topServices };
+  const sort = (m: Map<string, Total>) => [...m.entries()].map(([name, t]) => ({ name, ...t })).sort((a, b) => b.pence - a.pence || b.jobs - a.jobs);
+  return { ...out, topServices, byTrade: sort(byTrade) };
 }
 
 export function poundsText(t: Total): string {

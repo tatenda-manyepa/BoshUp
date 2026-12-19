@@ -3,6 +3,8 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { Empty, Hero, Notice, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
+import { hasOwnerJo } from "@/lib/plans";
+import { AskJoButton } from "./jo-panel";
 import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
 
@@ -60,6 +62,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   ]);
 
   const connected = wa.data?.status === "connected";
+  const jo = hasOwnerJo(business);
+  const aName = business.agent_name || "Jo";
   const needsYou = (pending.data?.length ?? 0) + (handovers.data?.length ?? 0);
 
   return (
@@ -74,8 +78,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
       >
         <p>
           {needsYou
-            ? `${needsYou} thing${needsYou === 1 ? "" : "s"} need${needsYou === 1 ? "s" : ""} you. Everything else, BoshUp!'s on it.`
-            : "Nothing needs you right now. You do the work, BoshUp!'s on it."}
+            ? `${needsYou} thing${needsYou === 1 ? "" : "s"} need${needsYou === 1 ? "s" : ""} you. Everything else, ${aName}'s on it.`
+            : `Nothing needs you right now. You do the work, ${aName}'s on it.`}
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
           {needsYou > 0 && (
@@ -91,7 +95,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
 
       {(welcome || !connected) && (
         <section className="card mb-6">
-          <h2 className="h2">Get BoshUp! answering</h2>
+          <h2 className="h2">Get {aName} answering your customers</h2>
           <ol className="mt-3 space-y-3 text-sm">
             <li className="flex items-start gap-3">
               <span className="chip bg-emerald-100 text-emerald-800">Done</span>
@@ -100,7 +104,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
             <li className="flex items-start gap-3">
               <span className="chip bg-sun-500 text-ink">2</span>
               <span>
-                <Link className="link" href="/app/try">Try BoshUp!</Link> as if you were a customer. Test bookings don&apos;t count.
+                <Link className="link" href="/app/try">Practise with {aName}</Link>: you play the customer to see how {aName} books. It&apos;s a private test chat and test bookings don&apos;t count.
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -110,7 +114,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                   <>WhatsApp connected ({wa.data?.display_phone})</>
                 ) : (
                   <>
-                    <Link className="link" href="/app/settings/whatsapp">Connect your WhatsApp number</Link> so BoshUp! can reply to customers.
+                    <Link className="link" href="/app/settings/whatsapp">Connect your WhatsApp number</Link> so {aName} can reply to your real customers.
                   </>
                 )}
               </span>
@@ -169,7 +173,17 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                       <p className="text-sm text-muted">{b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}</p>
                     </div>
                   </div>
-                  {b.status === "confirmed" ? <DoneButtons id={b.id} /> : <StatusChip status={b.status} />}
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {jo && b.status === "confirmed" && (
+                      <AskJoButton
+                        ask={`Prep me for my ${fmtTime(b.starts_at, tz)} job today: ${b.services?.name ?? "booking"}${b.postcode ? ` in ${b.postcode}` : ""}.`}
+                        className="btn-secondary px-3 py-1.5 text-sm"
+                      >
+                        Prep with {aName}
+                      </AskJoButton>
+                    )}
+                    {b.status === "confirmed" ? <DoneButtons id={b.id} /> : <StatusChip status={b.status} />}
+                  </div>
                 </div>
               ))}
             </div>
@@ -195,14 +209,14 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
               ))}
             </div>
           ) : (
-            <Empty title="No chats yet">{connected ? "When customers message your WhatsApp, BoshUp! replies and the chat shows here." : "Connect WhatsApp to start."}</Empty>
+            <Empty title="No chats yet">{connected ? `When customers message your WhatsApp, ${aName} replies and the chat shows here.` : "Connect WhatsApp to start."}</Empty>
           )}
         </section>
       </div>
 
       {!connected && (
         <div className="mt-6">
-          <Notice>BoshUp! can&apos;t reply to real customers until your WhatsApp number is connected.</Notice>
+          <Notice>{aName} can&apos;t reply to real customers until your WhatsApp number is connected.</Notice>
         </div>
       )}
     </>

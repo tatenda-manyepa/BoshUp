@@ -38,6 +38,8 @@ const Setup = z.object({
         price_note: z.string().max(60).nullable().optional(),
         deposit_pence: z.number().int().min(0),
         questions: z.array(z.string().trim().max(160, "Keep each question under 160 characters.")).max(10, "Up to 10 questions per service."),
+        location: z.enum(["any", "customer", "business"]).default("any"),
+        trade: z.string().trim().max(60).optional(),
       }),
     )
     .min(1, "Add at least one service."),
@@ -152,6 +154,9 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
         price_note: x.price_note || null,
         deposit_pence: x.deposit_pence,
         questions: x.questions.filter(Boolean),
+        // Where each service happens only matters when they work both ways.
+        location: s.workMode === "both" ? x.location : "any",
+        trade: x.trade || s.trade,
         sort: i,
       })),
     ),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkSlot, describeHours, findSlots, type AvailabilityInput } from "./availability";
+import { checkSlot, describeHours, findSlots, preferNearby, type AvailabilityInput } from "./availability";
 import { normalisePostcode, travelMinutes } from "./geo";
 
 // Monday 11 Jan 2027, 08:00 London (GMT, so UTC = local)
@@ -134,5 +134,25 @@ describe("helpers", () => {
     expect(normalisePostcode("sw1a1aa")).toBe("SW1A 1AA");
     expect(normalisePostcode(" m1 1ae ")).toBe("M1 1AE");
     expect(normalisePostcode("hello")).toBeNull();
+  });
+});
+
+describe("route-smart slots", () => {
+  const tz = "Europe/London";
+  const slot = (iso: string) => ({ start: iso, end: iso, label: iso });
+  it("offers days already working nearby first, then the earliest others", () => {
+    const here = { lat: 53.4466, lng: -2.2186 }; // M14
+    const busy = [
+      { start: "2027-01-14T09:00:00Z", end: "2027-01-14T10:00:00Z", location: { lat: 53.45, lng: -2.22 } }, // Thu, round the corner
+      { start: "2027-01-12T09:00:00Z", end: "2027-01-12T10:00:00Z", location: { lat: 53.8, lng: -1.55 } }, // Tue, Leeds
+    ];
+    const slots = ["2027-01-11T10:00:00Z", "2027-01-11T11:00:00Z", "2027-01-12T13:00:00Z", "2027-01-13T10:00:00Z", "2027-01-14T12:00:00Z", "2027-01-14T13:00:00Z", "2027-01-14T14:00:00Z"].map(slot);
+    const picked = preferNearby({ timezone: tz, busy, location: here }, slots, 4);
+    expect(picked.map((s) => s.start)).toEqual(["2027-01-11T10:00:00Z", "2027-01-11T11:00:00Z", "2027-01-14T12:00:00Z", "2027-01-14T13:00:00Z"]);
+    expect(picked.filter((s) => s.nearby).length).toBe(2);
+  });
+  it("leaves the list alone without a job location", () => {
+    const slots = ["2027-01-11T10:00:00Z", "2027-01-11T11:00:00Z"].map(slot);
+    expect(preferNearby({ timezone: tz, busy: [], location: null }, slots, 1)).toEqual([slots[0]]);
   });
 });

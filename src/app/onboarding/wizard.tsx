@@ -16,9 +16,9 @@ const STEPS = ["Your business", "About you", "Checks", "Services", "Hours", "Boo
 
 type WorkMode = "mobile" | "premises" | "both";
 const WORK_MODES: { id: WorkMode; label: string; hint: string }[] = [
-  { id: "mobile", label: "I go to customers", hint: "BoshUp! allows travel time" },
+  { id: "mobile", label: "I go to customers", hint: "Jo allows travel time" },
   { id: "premises", label: "Customers come to me", hint: "Salon, studio, shop" },
-  { id: "both", label: "Both", hint: "BoshUp! asks each customer which" },
+  { id: "both", label: "Both", hint: "Jo asks each customer which" },
 ];
 
 /** For a trade we don't list yet: which starter setup suits it best. */
@@ -31,9 +31,17 @@ const CUSTOM_KINDS = [
 
 const MAX_QUESTIONS = 10;
 
-function servicesFrom(t: BusinessTemplate, trade?: string): ServiceDraft[] {
+type Where = "any" | "customer" | "business";
+const WHERES: { id: Where; label: string }[] = [
+  { id: "any", label: "Jo asks the customer" },
+  { id: "customer", label: "I go to them" },
+  { id: "business", label: "They come to me" },
+];
+
+function servicesFrom(t: BusinessTemplate, trade?: string, location: Where = "any"): ServiceDraft[] {
   return t.services.map((s) => ({
     trade,
+    location,
     name: s.name,
     duration_minutes: s.duration_minutes,
     price_from_pence: s.price_from_pence ?? null,
@@ -115,16 +123,21 @@ export function Wizard({
     setCustomExtra(null);
     if (key === trade.trim().toLowerCase() || extraTradeList.some((t) => t.name.toLowerCase() === key)) return;
     const t = getTemplate(templateId);
+    // One trade travels and the other doesn't: they now work both ways, and each
+    // service is set to where its trade usually works (they can change it).
+    const travels = workMode !== "premises";
+    const split = workMode !== "both" && travels !== t.mobile;
+    const own: Where = t.mobile ? "customer" : "business";
     setExtraTradeList((l) => [...l, { name: tradeName, isNew }]);
     setServices((list) => {
       const have = new Set(list.map((s) => s.name.trim().toLowerCase()));
-      return [...list, ...servicesFrom(t, tradeName).filter((s) => !have.has(s.name.toLowerCase()))];
+      const current = split ? list.map((s) => ({ ...s, location: (travels ? "customer" : "business") as Where })) : list;
+      const added = servicesFrom(t, tradeName, split || workMode === "both" ? own : "any").filter((s) => !have.has(s.name.toLowerCase()));
+      return [...current, ...added];
     });
-    // One trade travels and the other doesn't: they now work in both ways.
-    const travels = workMode !== "premises";
-    if (workMode !== "both" && travels !== t.mobile) {
+    if (split) {
       setWorkMode("both");
-      setTradeNote(`We've set "Where do you work?" to Both, so BoshUp! asks each customer whether they'll come to you or want a visit. You can change it on step 2.`);
+      setTradeNote(`You now work both ways, so "Where do you work?" is set to Both. Each service below says where it happens, so Jo won't need to ask. You can change any of them.`);
     } else {
       setTradeNote(null);
     }
@@ -210,6 +223,8 @@ export function Wizard({
             price_note: s.price_note,
             deposit_pence: s.deposit_pence,
             questions: s.questions.map((q) => q.trim()).filter(Boolean),
+            location: s.location ?? "any",
+            trade: s.trade,
           })),
         hours: days.filter((d) => d.on).map(({ weekday, start, end }) => ({ weekday, start, end })),
       });
@@ -266,14 +281,14 @@ export function Wizard({
               </label>
               <input id="bn" className="input" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Dave's Plumbing" />
               <p className="hint">
-                Freelancer, or no trading name yet? Leave it blank and BoshUp! uses your name: &quot;Hi, I&apos;m BoshUp!, {ownerName.trim() || "your"}{ownerName.trim() ? "'s" : ""} AI assistant&quot;. You can add a name later in Settings.
+                Freelancer, or no trading name yet? Leave it blank and Jo uses your name: &quot;Hi, I&apos;m Jo, {ownerName.trim() || "your"}{ownerName.trim() ? "'s" : ""} AI assistant&quot;. You can add a name later in Settings.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="on">Your first name</label>
                 <input id="on" className="input" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
-                <p className="hint">BoshUp! says &quot;I&apos;ll check with {ownerName || "you"}&quot;.</p>
+                <p className="hint">Jo says &quot;I&apos;ll check with {ownerName || "you"}&quot;.</p>
               </div>
             </div>
             <fieldset>
@@ -300,7 +315,7 @@ export function Wizard({
                       <option key={m} value={m}>{m} miles</option>
                     ))}
                   </select>
-                  <p className="hint">BoshUp! tells customers further away that you don&apos;t cover them.</p>
+                  <p className="hint">Jo tells customers further away that you don&apos;t cover them.</p>
                 </div>
               )}
             </div>
@@ -315,7 +330,7 @@ export function Wizard({
           <div>
             <h2 className="h1 text-2xl">Your services</h2>
             <p className="mb-4 mt-1 text-sm text-muted">
-              BoshUp! only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted. Under each service, set what BoshUp! asks your customers before it books them in.
+              Jo, your assistant, only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted. Under each service, set what Jo asks your customers before booking them in.
             </p>
             <div className="space-y-3">
               {services.map((s, i) => (
@@ -347,9 +362,19 @@ export function Wizard({
                       <input className="input mt-1" type="number" min={0} value={s.deposit_pence / 100} onChange={(e) => updateService(i, { deposit_pence: Math.round(Number(e.target.value || 0) * 100) })} />
                     </label>
                   </div>
+                  {workMode === "both" && (
+                    <label className="mt-2 block text-xs text-muted">
+                      Where it happens
+                      <select className="input mt-1" value={s.location ?? "any"} onChange={(e) => updateService(i, { location: e.target.value as Where })}>
+                        {WHERES.map((w) => (
+                          <option key={w.id} value={w.id}>{w.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <fieldset className="mt-3 rounded-xl bg-canvas p-3">
                     <legend className="sr-only">Questions for {s.name}</legend>
-                    <p className="text-xs font-semibold text-ink">BoshUp! asks your customer</p>
+                    <p className="text-xs font-semibold text-ink">Jo asks your customer</p>
                     <div className="mt-2 space-y-2">
                       {s.questions.map((q, k) => (
                         <div key={k} className="flex gap-2">
@@ -366,7 +391,7 @@ export function Wizard({
                           </button>
                         </div>
                       ))}
-                      {s.questions.length === 0 && <p className="text-xs text-muted">Nothing yet. BoshUp! only asks for the customer&apos;s name.</p>}
+                      {s.questions.length === 0 && <p className="text-xs text-muted">Nothing yet. Jo only asks for the customer&apos;s name.</p>}
                     </div>
                     {s.questions.length < MAX_QUESTIONS && (
                       <button type="button" className="link mt-2 text-sm" onClick={() => addQuestion(i)}>
@@ -383,14 +408,14 @@ export function Wizard({
             <button
               type="button"
               className="btn-secondary mt-3"
-              onClick={() => setServices((l) => [...l, { name: "New service", duration_minutes: 60, price_from_pence: null, price_note: null, deposit_pence: 0, questions: [] }])}
+              onClick={() => setServices((l) => [...l, { name: "New service", duration_minutes: 60, price_from_pence: null, price_note: null, deposit_pence: 0, questions: [], location: "any" }])}
             >
               + Add a service
             </button>
 
             <div className="mt-6 border-t border-line pt-5">
               <p className="text-sm font-semibold">Do you do another trade as well?</p>
-              <p className="hint mt-0.5">For example a plumber who also does hair. BoshUp! adds that trade&apos;s services here and books both from one WhatsApp number.</p>
+              <p className="hint mt-0.5">For example a plumber who also does hair. Jo adds that trade&apos;s services here and books both from one WhatsApp number.</p>
               {extraTradeList.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <span className="chip bg-brand-700 text-white">{trade}</span>
@@ -442,7 +467,7 @@ export function Wizard({
         {step === 4 && (
           <div>
             <h2 className="h1 text-2xl">When can customers book?</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">BoshUp! only offers times inside these hours. You can add split shifts and days off later.</p>
+            <p className="mb-4 mt-1 text-sm text-muted">Jo only offers times inside these hours. You can add split shifts and days off later.</p>
             <div className="space-y-2">
               {days.map((d, i) => (
                 <div key={d.weekday} className="flex items-center gap-3">
@@ -467,15 +492,15 @@ export function Wizard({
 
         {step === 5 && (
           <div>
-            <h2 className="h1 text-2xl">How should BoshUp! book?</h2>
+            <h2 className="h1 text-2xl">How should Jo book?</h2>
             <div className="mt-4 grid gap-3">
               <button type="button" onClick={() => setBookingMode("approve")} className={`choice text-base ${bookingMode === "approve" ? "choice-on" : ""}`}>
                 <span className="font-semibold">I approve each booking (recommended to start)</span>
-                <span className="block text-sm text-muted">BoshUp! holds the slot and you confirm it with one tap.</span>
+                <span className="block text-sm text-muted">Jo holds the slot and you confirm it with one tap.</span>
               </button>
               <button type="button" onClick={() => setBookingMode("auto")} className={`choice text-base ${bookingMode === "auto" ? "choice-on" : ""}`}>
                 <span className="font-semibold">Book straight in</span>
-                <span className="block text-sm text-muted">BoshUp! confirms free slots immediately. You can change this any time.</span>
+                <span className="block text-sm text-muted">Jo confirms free slots immediately. You can change this any time.</span>
               </button>
             </div>
           </div>

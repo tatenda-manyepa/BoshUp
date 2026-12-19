@@ -5,7 +5,7 @@ import { Empty, PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { fmtDay } from "@/lib/format";
 import { moneySummary, poundsText, type MoneyBooking, type Total } from "@/lib/money";
-import { planName } from "@/lib/plans";
+import { hasOwnerJo, planName } from "@/lib/plans";
 import { formatPence } from "@/lib/templates";
 
 export const metadata: Metadata = { title: "Money" };
@@ -30,7 +30,7 @@ export default async function MoneyPage() {
   const since = DateTime.now().minus({ days: 62 }).toUTC().toISO()!;
   const { data } = await supabase
     .from("bookings")
-    .select("id, starts_at, status, source, customers(name), services(name, price_from_pence)")
+    .select("id, starts_at, status, source, customers(name), services(name, price_from_pence, trade)")
     .eq("business_id", business.id)
     .gte("starts_at", since)
     .in("status", ["completed", "confirmed", "pending"])
@@ -40,6 +40,7 @@ export default async function MoneyPage() {
   const rows = data ?? [];
   const s = moneySummary(rows, tz);
   const recent = rows.filter((b) => b.status === "completed" && b.source !== "test").slice(0, 8);
+  const multiTrade = /&|,/.test(business.trade ?? "") || new Set(rows.map((r) => r.services?.trade).filter(Boolean)).size > 1;
   const anyUnpriced = [s.thisWeek, s.thisMonth, s.lastMonth, s.bookedAhead].some((t) => t.unpriced > 0);
 
   return (
@@ -79,6 +80,40 @@ export default async function MoneyPage() {
         </section>
 
         <section className="space-y-6">
+          {multiTrade && (
+            <div>
+              <h2 className="h2 mb-3">Last 60 days by trade</h2>
+              {hasOwnerJo(business) ? (
+                s.byTrade.length ? (
+                  <div className="card space-y-3">
+                    {s.byTrade.map((t, i) => {
+                      const max = s.byTrade[0].pence || 1;
+                      return (
+                        <div key={t.name} className="text-sm">
+                          <div className="flex justify-between">
+                            <span className="font-medium">
+                              {t.name}
+                              {i === 0 && s.byTrade.length > 1 && <span className="chip ml-2 bg-sun-50 text-amber-900">Earns most</span>}
+                            </span>
+                            <span className="text-muted">{poundsText(t)} · {t.jobs} job{t.jobs === 1 ? "" : "s"} · {t.jobs ? poundsText({ pence: Math.round(t.pence / Math.max(1, t.jobs - t.unpriced)), jobs: 1, unpriced: 0 }) : "£0"} a job</span>
+                          </div>
+                          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-canvas">
+                            <div className="h-full rounded-full bg-brand-700 transition-[width] duration-700" style={{ width: `${Math.max(4, (t.pence / max) * 100)}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Empty title="Nothing finished yet">Mark jobs as done and each trade&apos;s takings show here.</Empty>
+                )
+              ) : (
+                <div className="card text-sm text-muted">
+                  See which of your trades earns most with Pro. <Link className="link" href="/app/settings/billing">See plans</Link>
+                </div>
+              )}
+            </div>
+          )}
           {s.topServices.length > 0 && (
             <div>
               <h2 className="h2 mb-3">This month by service</h2>

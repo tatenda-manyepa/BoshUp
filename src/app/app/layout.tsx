@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { access, isSuspended, whatsappSwitchedOff } from "@/lib/plans";
+import { JoPanel } from "./jo-panel";
 import { SubmitButton } from "@/components/submit-button";
 import { openBillingPortal } from "./billing-actions";
 import { signOut } from "../(auth)/actions";
@@ -66,7 +67,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
         {!suspended && a.state === "paid" && a.pastDue && (
           <Link href="/app/settings/billing" className="mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-800">
             <span className="h-2 w-2 shrink-0 animate-blink rounded-full bg-red-500" aria-hidden="true" />
-            Your last payment didn&apos;t go through. Update your card to keep BoshUp! answering.
+            Your last payment didn&apos;t go through. Update your card to keep Jo answering.
           </Link>
         )}
 
@@ -83,6 +84,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
           <Nav needsYou={needsYou} />
         </div>
       )}
+      {!locked && <JoPanel name={business.agent_name || "Jo"} />}
     </div>
   );
 }
@@ -98,7 +100,7 @@ function PlanWall({ reason, ownerName }: { reason: "trial_over" | "cancelled"; o
           Pick a plan to carry on{ownerName ? `, ${ownerName}` : ""}.
         </h1>
         <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/75">
-          BoshUp! has paused and isn&apos;t answering your customers. Your diary, chats and settings are all kept. Pick a plan and it starts answering again straight away.
+          Jo has paused and isn&apos;t answering your customers. Your diary, chats and settings are all kept. Pick a plan and it starts answering again straight away.
         </p>
       </section>
       <PlanPicker />

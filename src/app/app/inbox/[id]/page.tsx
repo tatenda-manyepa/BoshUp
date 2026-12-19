@@ -53,7 +53,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
                   {media && <div className="mb-1"><MediaBubble media={media} /></div>}
                   {text && <p className="whitespace-pre-wrap">{text}</p>}
                   <p className={`mt-1 text-[11px] ${m.direction === "out" ? "text-white/70" : "text-muted"}`}>
-                    {m.author === "agent" ? "BoshUp! · " : m.author === "owner" ? "You · " : ""}
+                    {m.author === "agent" ? `${business.agent_name || "Jo"} · ` : m.author === "owner" ? "You · " : ""}
                     {fmtTime(m.created_at, tz)}
                   </p>
                 </div>
@@ -62,7 +62,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
           })}
         </div>
         <div className="mt-4 border-t border-line pt-4">
-          <Composer conversationId={id} agentPaused={conversation.agent_paused} canSend={conversation.channel !== "whatsapp" || inServiceWindow(conversation)} />
+          <Composer assistant={business.agent_name || "Jo"} conversationId={id} agentPaused={conversation.agent_paused} canSend={conversation.channel !== "whatsapp" || inServiceWindow(conversation)} />
         </div>
       </section>
       <aside className="space-y-4">

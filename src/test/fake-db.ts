@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Filter = (r: Row) => boolean;
 
 const DEFAULTS: Record<string, () => Row> = {
-  businesses: () => ({ timezone: "Europe/London", plan: "trial", agent_enabled: true, agent_name: "BoshUp!", first_booking_at: null, created_at: new Date().toISOString() }),
+  businesses: () => ({ timezone: "Europe/London", plan: "trial", agent_enabled: true, agent_name: "Jo", first_booking_at: null, created_at: new Date().toISOString() }),
   conversations: () => ({ agent_paused: false, status: "open", last_message_at: new Date().toISOString(), created_at: new Date().toISOString() }),
   messages: () => ({ meta: {}, wa_message_id: null }),
   customers: () => ({ name: null, phone: null, postcode: null, address: null, lat: null, lng: null, notes: null, created_at: new Date().toISOString() }),
@@ -21,6 +21,8 @@ const UNIQUE: Record<string, string[][]> = {
   messages: [["wa_message_id"]],
   conversations: [["business_id", "channel", "external_id"]],
   customers: [["business_id", "phone"]],
+  jo_messages: [["wa_message_id"]],
+  job_feedback: [["booking_id"]],
 };
 
 let clock = 0;
@@ -106,6 +108,10 @@ class Query implements PromiseLike<{ data: unknown; error: unknown; count?: numb
   }
   gte(col: string, v: string) {
     this.filters.push((r) => String(r[col]) >= v);
+    return this;
+  }
+  lte(col: string, v: string) {
+    this.filters.push((r) => String(r[col]) <= v);
     return this;
   }
   order(col: string, opts?: { ascending?: boolean }) {

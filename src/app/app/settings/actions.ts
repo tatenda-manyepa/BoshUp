@@ -13,6 +13,7 @@ const num = (min: number, max: number) => z.coerce.number().int().min(min).max(m
 const General = z.object({
   name: z.string().trim().min(2).max(80),
   owner_name: z.string().trim().max(60).optional(),
+  agent_name: z.string().trim().min(2, "Give your assistant a name (2 to 20 letters).").max(20).regex(/^[\p{L}\p{N} .'!-]+$/u, "Keep your assistant's name to letters and numbers.").optional(),
   owner_mobile: z.string().trim().max(20).optional(),
   home_postcode: z.string().trim().max(10).optional(),
   trade: z.string().trim().max(200).optional(),
@@ -44,6 +45,7 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
   const update: Record<string, unknown> = {
     name: g.name,
     owner_name: g.owner_name || null,
+    ...(g.agent_name ? { agent_name: g.agent_name } : {}),
     owner_mobile: mobile,
     trade: g.trade || null,
     work_mode: g.work_mode,
@@ -67,7 +69,7 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
       Object.assign(update, { home_postcode: ok ? found.postcode : pc, home_lat: ok ? found.lat : null, home_lng: ok ? found.lng : null });
     }
   } else {
-    return { ok: false, error: g.work_mode !== "premises" ? "Add your base postcode so BoshUp! knows which areas you cover." : "Add your business postcode." };
+    return { ok: false, error: g.work_mode !== "premises" ? "Add your base postcode so Jo knows which areas you cover." : "Add your business postcode." };
   }
   if (g.work_mode !== "premises" && g.travel_radius_miles < 1) return { ok: false, error: "Set how far you'll travel (at least 1 mile)." };
   const { error } = await supabase.from("businesses").update(update).eq("id", business.id);
@@ -92,6 +94,7 @@ const Automations = z.object({
   job_checklist: z.string().max(2000).optional(),
   feedback_questions: z.string().max(600).optional(),
   aftercare_message: z.string().max(1000).optional(),
+  google_review_url: z.union([z.literal(""), z.string().trim().url("That review link doesn't look right. It should start with https://").max(300)]).optional(),
 });
 
 /** Settings > Automations: what BoshUp! sends, and the words it uses. */
@@ -113,6 +116,7 @@ export async function saveAutomations(_prev: ActionResult | null, form: FormData
       job_checklist: lines(a.job_checklist, 20),
       feedback_questions: feedback,
       aftercare_message: (a.aftercare_message ?? "").trim(),
+      google_review_url: a.google_review_url?.startsWith("https://") ? a.google_review_url : null,
     })
     .eq("id", business.id);
   if (error) return { ok: false, error: error.message };
@@ -142,6 +146,8 @@ const ServiceForm = z.object({
   price_note: z.string().trim().max(60).optional(),
   deposit: z.string().optional(),
   questions: z.string().max(1000).optional(),
+  location: z.enum(["any", "customer", "business"]).optional().default("any"),
+  trade: z.string().trim().max(60).optional(),
 });
 
 const pence = (v?: string) => (v == null || v.trim() === "" ? null : Math.round(Number(v) * 100));
@@ -161,6 +167,8 @@ export async function saveService(_prev: ActionResult | null, form: FormData): P
     price_note: s.price_note || null,
     deposit_pence: pence(s.deposit) ?? 0,
     questions: (s.questions ?? "").split("\n").map((q) => q.trim()).filter(Boolean),
+    location: s.location,
+    trade: s.trade || null,
   };
   if ([row.price_from_pence, row.price_to_pence, row.deposit_pence].some((v) => v != null && (Number.isNaN(v) || v < 0))) {
     return { ok: false, error: "Prices must be numbers." };
@@ -217,7 +225,7 @@ export async function addTimeOff(_prev: ActionResult | null, form: FormData): Pr
   });
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app/settings/hours");
-  return { ok: true, message: "Time off added. BoshUp! won't offer those days." };
+  return { ok: true, message: "Time off added. Jo won't offer those days." };
 }
 
 export async function removeTimeOff(id: string): Promise<ActionResult> {

@@ -112,7 +112,7 @@ export function BusinessChecks({
                 ? codeSent
                   ? "Enter the 6-digit code we texted you, then press Confirm."
                   : "We'll text you a 6-digit code to confirm it's yours. You need it to carry on."
-                : "BoshUp! texts you here when a booking needs you."}
+                : "Jo texts you here when a booking needs you."}
             </p>
             {mobileCode && codeSent && (
               <div className="mt-3 flex animate-rise gap-2">

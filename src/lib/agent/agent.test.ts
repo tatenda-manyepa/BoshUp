@@ -67,7 +67,7 @@ function seed(overrides: Record<string, unknown> = {}) {
     slot_step_minutes: 60,
     booking_mode: "approve",
     agent_enabled: true,
-    agent_name: "BoshUp!",
+    agent_name: "Jo",
     faqs: null,
     cancellation_policy: null,
     plan: "trial",
@@ -137,7 +137,7 @@ describe("BoshUp! agent", () => {
       },
       (msgs) => {
         const r = lastToolResult(msgs);
-        return [text(`Hi Sam, I'm BoshUp!, Dave's AI assistant. You're booked in for *${r.when}*; Dave will confirm shortly.`)];
+        return [text(`Hi Sam, I'm Jo, Dave's AI assistant. You're booked in for *${r.when}*; Dave will confirm shortly.`)];
       },
     ]);
 
@@ -205,6 +205,59 @@ describe("BoshUp! agent", () => {
     ]);
     await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: claude.create });
     expect(result).toMatchObject({ ok: false, reason: "outside_area", radius_miles: 10 });
+  });
+
+  it("follows a service's own where when the business works both ways", async () => {
+    seed({ work_mode: "both" });
+    // This service always happens at the business: Jo mustn't ask, and no postcode is needed.
+    fake.table("services")[0].location = "business";
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-where", body: "Boiler service please" });
+    let result: Record<string, unknown> = {};
+    const claude = scripted([
+      () => [tool("check_availability", { service_id: SERVICE })],
+      (msgs) => {
+        result = lastToolResult(msgs);
+        return [text("Here are some times.")];
+      },
+    ]);
+    await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: claude.create });
+    expect(result).toMatchObject({ ok: true, postcode: "M1 1AE" });
+    expect((result.slots as unknown[]).length).toBeGreaterThan(0);
+    expect(claude.calls[0].system).toEqual(expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining("where: customer always comes to the business") })]));
+  });
+
+  it("still asks where for services without a fixed where", async () => {
+    seed({ work_mode: "both" });
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-where-2", body: "Boiler service please" });
+    let result: Record<string, unknown> = {};
+    const claude = scripted([
+      () => [tool("check_availability", { service_id: SERVICE })],
+      (msgs) => {
+        result = lastToolResult(msgs);
+        return [text("Will you come to us, or shall we visit?")];
+      },
+    ]);
+    await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: claude.create });
+    expect(result).toMatchObject({ ok: false, reason: "need_where" });
+  });
+
+  it("records after-job feedback and asks happy customers for a review", async () => {
+    fake.table("businesses")[0].google_review_url = "https://g.page/r/dave/review";
+    fake.table("bookings").push({ id: "bk-done", business_id: BIZ, service_id: SERVICE, status: "completed", source: "whatsapp", starts_at: "2027-01-08T09:00:00Z", ends_at: "2027-01-08T10:00:00Z", followup_status: "sent", followup_sent_at: "2027-01-10T12:00:00Z" });
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-fb", body: "5, brilliant" });
+    fake.table("bookings").at(-1)!.customer_id = stored!.customer.id;
+    let result: Record<string, unknown> = {};
+    const claude = scripted([
+      () => [tool("record_feedback", { booking_id: "bk-done", question: "How would you rate the job, from 1 to 5?", answer: "5, brilliant", rating: 5 })],
+      (msgs) => {
+        result = lastToolResult(msgs);
+        return [text("Thank you! Would you mind leaving a review?")];
+      },
+    ]);
+    await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: claude.create });
+    expect(claude.calls[0].system).toEqual(expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining("booking_id=bk-done") })]));
+    expect(result).toMatchObject({ ok: true, review_link: "https://g.page/r/dave/review" });
+    expect(fake.table("job_feedback")[0]).toMatchObject({ booking_id: "bk-done", rating: 5 });
   });
 
   it("hands over emergencies and then stays quiet", async () => {
@@ -313,6 +366,40 @@ describe("WhatsApp webhook processing", () => {
     expect(fake.table("customers")[0]).toMatchObject({ phone: "+447700900123", name: "Sam P", wa_id: "447700900123" });
     expect(fake.table("conversations")[0]).toMatchObject({ channel: "whatsapp", external_id: "447700900123" });
     expect(runs).toHaveLength(1);
+    spy.mockRestore();
+  });
+
+  it("STOP opts a customer out without waking the assistant, and START opts back in", async () => {
+    const conversations = await import("@/lib/conversations");
+    const spy = vi.spyOn(conversations, "respond").mockImplementation(async () => ({ reply: null, actions: [], superseded: false }));
+    // The reply goes out inside the 24-hour window the customer's STOP just opened.
+    await processWebhook(db, payload("wamid.in.stop", "STOP"));
+    expect(fake.table("customers")[0].opted_out_at).toBeTruthy();
+    expect(sent.at(-1)!.body).toContain("You won't get reminders or follow-up messages");
+    await processWebhook(db, payload("wamid.in.start", "start"));
+    expect(fake.table("customers")[0].opted_out_at).toBeNull();
+    expect(sent.at(-1)!.body).toContain("You're back on");
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("treats the owner texting their own business number as talking to their assistant", async () => {
+    fake.table("businesses")[0].owner_mobile = "+447700900123";
+    fake.table("businesses")[0].owner_id = "u1";
+    const jo = await import("@/lib/jo/run");
+    const histories: unknown[] = [];
+    const spy = vi.spyOn(jo, "runJo").mockImplementation(async (_db, args) => {
+      histories.push(args.history);
+      expect(args.facts).toMatchObject({ channel: "whatsapp", scope: "full" });
+      return "Tomorrow you've got Sam's boiler service at 9am.";
+    });
+    await processWebhook(db, payload("wamid.owner.1", "What's on tomorrow?"));
+    await processWebhook(db, payload("wamid.owner.1", "What's on tomorrow?")); // Meta retry
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(fake.table("messages")).toHaveLength(0); // never treated as a customer
+    expect(fake.table("jo_messages").map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(sent.at(-1)).toMatchObject({ to: "447700900123", body: "Tomorrow you've got Sam's boiler service at 9am." });
+    expect(fake.table("businesses")[0].owner_wa_last_inbound_at).toBeTruthy();
     spy.mockRestore();
   });
 

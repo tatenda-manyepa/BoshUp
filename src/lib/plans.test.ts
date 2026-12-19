@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { access, canAnswerCustomers, isSuspended, planForSubscription, planFromLookupKey, priceLookupKey, PLANS } from "./plans";
+import { access, canAnswerCustomers, hasOwnerJo, isSuspended, planForSubscription, planFromLookupKey, priceLookupKey, PLANS } from "./plans";
 import { verifyStripeSignature } from "./stripe";
 
 const signedUp = "2027-01-01T09:00:00Z";
@@ -68,4 +68,20 @@ describe("verifyStripeSignature", () => {
   it("rejects a changed body", () => expect(verifyStripeSignature(body + " ", `t=${t},v1=${sig}`, secret, 300, now)).toBe(false));
   it("rejects old events", () => expect(verifyStripeSignature(body, `t=${t},v1=${sig}`, secret, 300, now + 10 * 60_000)).toBe(false));
   it("rejects a missing header", () => expect(verifyStripeSignature(body, null, secret, 300, now)).toBe(false));
+});
+
+describe("Jo in the app", () => {
+  const now = new Date("2027-01-10T12:00:00Z");
+  const fresh = "2027-01-08T12:00:00Z";
+  it("comes with the trial, Pro and Growth, not Starter", () => {
+    expect(hasOwnerJo({ plan: "trial", created_at: fresh }, now)).toBe(true);
+    expect(hasOwnerJo({ plan: "pro", created_at: fresh }, now)).toBe(true);
+    expect(hasOwnerJo({ plan: "growth", created_at: fresh }, now)).toBe(true);
+    expect(hasOwnerJo({ plan: "starter", created_at: fresh }, now)).toBe(false);
+  });
+  it("stops when the trial ends, the plan is cancelled or the account is suspended", () => {
+    expect(hasOwnerJo({ plan: "trial", created_at: "2026-12-01T12:00:00Z" }, now)).toBe(false);
+    expect(hasOwnerJo({ plan: "cancelled", created_at: fresh }, now)).toBe(false);
+    expect(hasOwnerJo({ plan: "pro", created_at: fresh, suspended_at: fresh }, now)).toBe(false);
+  });
 });

@@ -7,7 +7,9 @@ import { canAnswerCustomers } from "@/lib/plans";
 import { claudeCanSee, MEDIA_BUCKET, storedMedia } from "@/lib/media";
 import type { Conversation, Customer, Message } from "@/lib/types";
 import { toClaudeMessages } from "./history";
-import { buildSystemPrompt, buildTurnContext } from "./prompt";
+import { buildSystemPrompt, buildTurnContext, type PendingFeedback } from "./prompt";
+import { slotLabel } from "@/lib/availability";
+import { automationsFor } from "@/lib/trade-defaults";
 import { TOOLS, runTool, type ToolContext } from "./tools";
 
 const MAX_STEPS = 6;
@@ -72,7 +74,7 @@ export async function runAgent(
   const toolCtx: ToolContext = { db, ctx, conversation, customer, now, actions: [] };
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: buildSystemPrompt(ctx), cache_control: { type: "ephemeral" } },
-    { type: "text", text: buildTurnContext(now, ctx.business.timezone, customer) },
+    { type: "text", text: buildTurnContext(now, ctx.business.timezone, customer, await pendingFeedback(db, ctx, customer.id, now)) },
   ];
 
   let reply = "";
@@ -115,7 +117,7 @@ export async function runAgent(
   if (!reply) {
     reply = `Sorry, I'm having trouble with that. I've let ${ctx.business.owner_name || "the owner"} know and they'll reply personally.`;
     if (!toolCtx.actions.some((a) => a.startsWith("hand_over_to_owner"))) {
-      await runTool(toolCtx, "hand_over_to_owner", { reason: "stuck", summary: "BoshUp! couldn't finish this conversation." });
+      await runTool(toolCtx, "hand_over_to_owner", { reason: "stuck", summary: "Jo couldn't finish this conversation." });
     }
   }
 
@@ -131,6 +133,33 @@ export async function runAgent(
   const superseded = Boolean(latest && lastInboundId && latest.id !== lastInboundId);
 
   return { reply: superseded ? null : reply, actions: toolCtx.actions, superseded };
+}
+
+/** The latest job this customer was asked about in the last week, if they haven't answered every question yet. */
+async function pendingFeedback(db: SupabaseClient, ctx: Awaited<ReturnType<typeof loadBusinessContext>>, customerId: string, now: Date): Promise<PendingFeedback | null> {
+  const questions = automationsFor(ctx.business).feedback.questions;
+  if (!questions.length) return null;
+  const { data: booking } = await db
+    .from("bookings")
+    .select("id, starts_at, service_id, followup_sent_at")
+    .eq("business_id", ctx.business.id)
+    .eq("customer_id", customerId)
+    .eq("followup_status", "sent")
+    .gte("followup_sent_at", new Date(now.getTime() - 7 * 86_400_000).toISOString())
+    .order("followup_sent_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!booking) return null;
+  const { data: fb } = await db.from("job_feedback").select("answers").eq("booking_id", booking.id).maybeSingle();
+  const answered = Array.isArray(fb?.answers) ? fb.answers.length : 0;
+  if (answered >= questions.length) return null;
+  return {
+    booking_id: booking.id,
+    service: ctx.services.find((s) => s.id === booking.service_id)?.name ?? "appointment",
+    when: slotLabel(Date.parse(booking.starts_at), ctx.business.timezone),
+    questions,
+    answered,
+  };
 }
 
 /** The customer's latest photos, ready for Claude to look at. Any that fail to load are skipped. */

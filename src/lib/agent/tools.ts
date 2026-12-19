@@ -2,11 +2,11 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
-import { checkSlot, findSlots, slotLabel, type AvailabilityInput } from "@/lib/availability";
+import { checkSlot, findSlots, preferNearby, slotLabel, type AvailabilityInput } from "@/lib/availability";
 import { isMobileBusiness, loadBusy, offersBoth, type BusinessContext } from "@/lib/data";
 import { distanceKm, kmToMiles, lookupPostcode, normalisePostcode, type LatLng } from "@/lib/geo";
 import { formatPence, priceText } from "@/lib/templates";
-import type { Conversation, Customer } from "@/lib/types";
+import type { Conversation, Customer, Service } from "@/lib/types";
 import { notifyOwner } from "@/lib/whatsapp/notify";
 
 export type ToolContext = {
@@ -22,7 +22,7 @@ export type ToolContext = {
 const WHERE = {
   type: "string",
   enum: ["customer", "business"],
-  description: "Only for businesses that offer both: \"business\" if the customer is coming to the business, \"customer\" if the business goes to them.",
+  description: "Only for businesses that offer both, and only for services without a fixed where: \"business\" if the customer is coming to the business, \"customer\" if the business goes to them.",
 };
 
 export const TOOLS: Anthropic.Tool[] = [
@@ -90,6 +90,20 @@ export const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: "record_feedback",
+    description: "Save the customer's answer to an after-job feedback question (see the feedback note in the context). Returns what to say next.",
+    input_schema: {
+      type: "object",
+      properties: {
+        booking_id: { type: "string" },
+        question: { type: "string", description: "The question they're answering" },
+        answer: { type: "string", description: "Their answer, in their words" },
+        rating: { type: "integer", minimum: 1, maximum: 5, description: "Only for the 1 to 5 rating question" },
+      },
+      required: ["booking_id", "question", "answer"],
+    },
+  },
+  {
     name: "hand_over_to_owner",
     description:
       "Pass the conversation to the owner: emergencies, complaints, anything outside the services or rules, or when stuck. The assistant stops replying in this chat after this.",
@@ -123,10 +137,20 @@ function availabilityInput(t: ToolContext, durationMinutes: number, busy: Availa
   };
 }
 
-async function resolveLocation(t: ToolContext, postcodeInput?: string, where?: unknown): Promise<
+/**
+ * Where this job happens. A service set to "customer" or "business" decides it;
+ * otherwise it's what the customer said.
+ */
+export function effectiveWhere(service: Pick<Service, "location">, where: unknown): unknown {
+  return service.location === "customer" || service.location === "business" ? service.location : where;
+}
+
+async function resolveLocation(t: ToolContext, postcodeInput: string | undefined, whereInput: unknown, service: Service): Promise<
   { ok: true; location: LatLng | null; postcode: string | null; atBusiness?: boolean } | { ok: false; error: Json }
 > {
   const b = t.ctx.business;
+  // A service's own where only counts while the business works both ways.
+  const where = offersBoth(b) ? effectiveWhere(service, whereInput) : whereInput;
   // A customer visiting the business: the job is at the base, whatever their own postcode.
   if (offersBoth(b) && where === "business") {
     return { ok: true, location: { lat: b.home_lat!, lng: b.home_lng! }, postcode: b.home_postcode, atBusiness: true };
@@ -161,7 +185,7 @@ async function resolveLocation(t: ToolContext, postcodeInput?: string, where?: u
 async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
   const service = t.ctx.services.find((s) => s.id === input.service_id);
   if (!service) return { ok: false, reason: "unknown_service", message: "Use a service id from the services list." };
-  const loc = await resolveLocation(t, input.postcode as string | undefined, input.where);
+  const loc = await resolveLocation(t, input.postcode as string | undefined, input.where, service);
   if (!loc.ok) return loc.error;
 
   // Remember the postcode so booking (and next time) doesn't need it again.
@@ -175,13 +199,28 @@ async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
   const horizon = new Date(t.now.getTime() + (b.max_days_ahead + 1) * 86_400_000);
   const busy = await loadBusy(t.db, b.id, new Date(t.now.getTime() - 86_400_000), horizon);
   const part = (input.part_of_day as string) || "any";
+  const avail = availabilityInput(t, service.duration_minutes, busy, loc.location);
+  // Route-smart: with a job location, look wider and favour days already working nearby.
+  const routeSmart = part === "any" && Boolean(loc.location) && !loc.atBusiness;
   let slots = findSlots({
-    ...availabilityInput(t, service.duration_minutes, busy, loc.location),
+    ...avail,
     from: input.date_from as string | undefined,
     to: input.date_to as string | undefined,
-    limit: part === "any" ? 6 : 40,
-    perDay: part === "any" ? 3 : 20,
+    limit: part === "any" && !routeSmart ? 6 : 40,
+    perDay: part === "any" && !routeSmart ? 3 : 20,
   });
+  if (routeSmart) {
+    const wide = slots;
+    // Spread the non-nearby fallbacks across days, up to 3 a day, like the normal search.
+    const perDay = new Map<string, number>();
+    const spread = wide.filter((s) => {
+      const d = s.start.slice(0, 10);
+      const n = perDay.get(d) ?? 0;
+      perDay.set(d, n + 1);
+      return n < 3;
+    });
+    slots = preferNearby(avail, [...new Set([...spread, ...wide])], 6);
+  }
   if (part !== "any") {
     slots = slots
       .filter((s) => {
@@ -198,7 +237,7 @@ async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
     price: priceText(service),
     deposit: service.deposit_pence > 0 ? formatPence(service.deposit_pence) : null,
     postcode: loc.postcode,
-    slots: slots.map((s) => ({ start: s.start, label: s.label })),
+    slots: slots.map((s) => ({ start: s.start, label: s.label, ...(s.nearby ? { nearby: true } : {}) })),
     note: slots.length ? undefined : "No free times in that range. Offer to look at other days, or hand over.",
   };
 }
@@ -207,7 +246,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
   const b = t.ctx.business;
   const service = t.ctx.services.find((s) => s.id === input.service_id);
   if (!service) return { ok: false, reason: "unknown_service" };
-  const loc = await resolveLocation(t, input.postcode as string | undefined, input.where);
+  const loc = await resolveLocation(t, input.postcode as string | undefined, input.where, service);
   if (!loc.ok) return loc.error;
 
   const start = new Date(String(input.start));
@@ -338,6 +377,36 @@ async function cancelBooking(t: ToolContext, input: Json): Promise<Json> {
   return { ok: true, cancelled: label, policy: t.ctx.business.cancellation_policy };
 }
 
+async function recordFeedback(t: ToolContext, input: Json): Promise<Json> {
+  const b = t.ctx.business;
+  const { data: booking } = await t.db
+    .from("bookings")
+    .select("id")
+    .eq("id", String(input.booking_id))
+    .eq("business_id", b.id)
+    .eq("customer_id", t.customer.id)
+    .maybeSingle();
+  if (!booking) return { ok: false, reason: "not_found" };
+  const rating = Number.isInteger(input.rating) && (input.rating as number) >= 1 && (input.rating as number) <= 5 ? (input.rating as number) : null;
+  const { data: existing } = await t.db.from("job_feedback").select("id, rating, answers").eq("booking_id", booking.id).maybeSingle();
+  const answers = [...(Array.isArray(existing?.answers) ? existing.answers : []), { question: String(input.question ?? "").slice(0, 200), answer: String(input.answer ?? "").slice(0, 1000) }];
+  const row = { rating: rating ?? existing?.rating ?? null, answers, updated_at: new Date().toISOString() };
+  if (existing) await t.db.from("job_feedback").update(row).eq("id", existing.id);
+  else await t.db.from("job_feedback").insert({ business_id: b.id, booking_id: booking.id, customer_id: t.customer.id, ...row });
+  t.actions.push(`record_feedback${rating ? `:${rating}` : ""}`);
+
+  if (rating != null && rating <= 3 && t.conversation.channel !== "test") {
+    await notifyOwner(t.db, b, `${t.customer.name || "A customer"} rated a job ${rating}/5: "${String(input.answer).slice(0, 200)}". Have a look in BoshUp!.`);
+  }
+  if (rating != null && rating >= 4 && b.google_review_url) {
+    return { ok: true, review_link: b.google_review_url, tell_customer: "Thank them warmly and ask, if they have a minute, to leave a Google review at review_link. Then ask any remaining question." };
+  }
+  if (rating != null && rating <= 3) {
+    return { ok: true, tell_customer: `Say sorry it wasn't better, that ${b.owner_name || "the owner"} will see this personally, and ask any remaining question.` };
+  }
+  return { ok: true };
+}
+
 async function handOver(t: ToolContext, input: Json): Promise<Json> {
   const urgent = Boolean(input.urgent) || input.reason === "emergency";
   await t.db.from("handovers").insert({
@@ -374,6 +443,8 @@ export async function runTool(t: ToolContext, name: string, input: Json): Promis
       return cancelBooking(t, input);
     case "hand_over_to_owner":
       return handOver(t, input);
+    case "record_feedback":
+      return recordFeedback(t, input);
     default:
       return { ok: false, reason: `Unknown tool ${name}` };
   }

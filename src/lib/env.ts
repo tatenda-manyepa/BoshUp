@@ -22,6 +22,11 @@ export const env = {
   /** Approved utility template for appointment reminders, with 4 body variables. */
   reminderTemplate: () => process.env.WHATSAPP_REMINDER_TEMPLATE || "",
   reminderTemplateLang: () => process.env.WHATSAPP_REMINDER_TEMPLATE_LANG || "en_GB",
+  /** Optional approved utility template for after-job follow-ups, with {{1}} customer name and {{2}} business name. */
+  feedbackTemplate: () => process.env.WHATSAPP_FEEDBACK_TEMPLATE || "",
+  feedbackTemplateLang: () => process.env.WHATSAPP_FEEDBACK_TEMPLATE_LANG || "en_GB",
+  /** Optional: KAI-TEQ's support WhatsApp number for the Help page, e.g. +447700900123. */
+  supportWhatsapp: () => process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "",
   ownerTemplateLang: () => process.env.WHATSAPP_OWNER_TEMPLATE_LANG || "en_GB",
   /** Stripe secret key (sk_live_… or sk_test_…). Billing is off until it's set. */
   stripeSecretKey: () => required("STRIPE_SECRET_KEY"),

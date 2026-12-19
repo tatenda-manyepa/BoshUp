@@ -164,7 +164,7 @@ export async function sendTestMessage(sessionId: string, body: string): Promise<
     await respond(db, stored.conversation.id);
   } catch (err) {
     console.error("Test chat failed", err);
-    return { ok: false, error: "BoshUp! couldn't reply. Check ANTHROPIC_API_KEY is set." };
+    return { ok: false, error: "Jo couldn't reply. Check ANTHROPIC_API_KEY is set." };
   }
   revalidatePath("/app/try");
   return { ok: true };

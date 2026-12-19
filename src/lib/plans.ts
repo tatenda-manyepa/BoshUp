@@ -107,6 +107,16 @@ export function canAnswerCustomers(b: BillingFields, now = new Date()): boolean 
   return access(b, now).state !== "ended";
 }
 
+/**
+ * Jo inside the app (the owner's assistant) comes with Pro and Growth, and with
+ * the free trial so everyone can try it. Starter keeps Jo on WhatsApp only.
+ */
+export function hasOwnerJo(b: BillingFields, now = new Date()): boolean {
+  if (isSuspended(b)) return false;
+  const a = access(b, now);
+  return a.state === "trial" || (a.state === "paid" && a.plan !== "starter");
+}
+
 /** The plan a Stripe subscription status leaves the business on. */
 export function planForSubscription(status: string, plan: PaidPlan | null): Plan {
   if (!plan) return "cancelled";

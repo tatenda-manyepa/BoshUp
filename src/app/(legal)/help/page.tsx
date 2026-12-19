@@ -1,0 +1,125 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Section } from "@/components/legal-section";
+import { env } from "@/lib/env";
+import { COMPANY } from "@/lib/legal";
+
+export const metadata: Metadata = { title: "Help" };
+
+const FAQS: { id: string; q: string; a: React.ReactNode }[] = [
+  {
+    id: "start",
+    q: "How do I get started?",
+    a: (
+      <p>
+        <Link href="/signup">Start your free trial</Link>, pick your trade, check the services, prices and hours we fill in, and you&apos;re set up in about 5 minutes. Then use <strong>Practise with Jo</strong> (Settings) to chat as a customer would, and connect your WhatsApp number so Jo can answer real customers.
+      </p>
+    ),
+  },
+  {
+    id: "practise",
+    q: "What's the difference between Practise with Jo and connecting WhatsApp?",
+    a: (
+      <p>
+        Practise with Jo is a private test chat inside the app: you play the customer, and test bookings don&apos;t count. Connecting WhatsApp (Settings › WhatsApp) links your real business number, so Jo replies to your actual customers.
+      </p>
+    ),
+  },
+  {
+    id: "jo",
+    q: "Who is Jo?",
+    a: (
+      <>
+        <p>Jo is your assistant. On WhatsApp, Jo books your customers in using your own services, prices, hours and area. You can rename Jo in Settings › Business.</p>
+        <p>
+          On Pro, Jo is also your own assistant: tap <strong>Ask Jo</strong> in the app, or text your business WhatsApp number from your own mobile. Jo can get you ready for each job, find the nearest merchant or tip, and run your diary (&ldquo;what&apos;s on tomorrow?&rdquo;, &ldquo;approve Sam&rdquo;, &ldquo;I&apos;m off Friday&rdquo;). Running the diary by text works on every plan.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "messages",
+    q: "What does Jo send to customers on its own?",
+    a: (
+      <p>
+        A reminder the day before each job, then after the job a short follow-up with your feedback questions (and your aftercare advice on Pro). Happy customers are asked for a Google review if you add your link. You can change the words or switch any of it off in Settings › Automations. Customers can reply STOP at any time to stop these messages, and START to turn them back on.
+      </p>
+    ),
+  },
+  {
+    id: "control",
+    q: "What if Jo gets something wrong?",
+    a: (
+      <p>
+        Jo only offers the services, prices, hours and areas you&apos;ve set, and by default you approve every booking with one tap. Anything Jo isn&apos;t sure about, emergencies and complaints are handed to you. You can take over any chat in the Inbox at any time.
+      </p>
+    ),
+  },
+  {
+    id: "trades",
+    q: "I do more than one trade. Is that OK?",
+    a: (
+      <p>
+        Yes, on every plan. Add each trade&apos;s services (Settings › Services), say which trade each belongs to, and where it happens if you work both at customers&apos; homes and your own place. Pro shows which trade earns most on the Money screen.
+      </p>
+    ),
+  },
+  {
+    id: "plans",
+    q: "How much is it, and can I cancel?",
+    a: (
+      <p>
+        Starter £29, Pro £59 and Growth £99 a month, with no extra charges on any plan. Every account starts with a 7-day free trial, no card needed. Plans are monthly and you can cancel any time in Settings › Billing.
+      </p>
+    ),
+  },
+  {
+    id: "data",
+    q: "What happens to my customers' data?",
+    a: (
+      <p>
+        It&apos;s used only to run your bookings, and never sold. Read our <Link href="/privacy">privacy notice</Link> and <Link href="/terms">terms</Link>. If you think a business using BoshUp! has treated you unfairly, <Link href="/report">report it to us</Link>.
+      </p>
+    ),
+  },
+];
+
+export default function HelpPage() {
+  const wa = env.supportWhatsapp().replace(/[^\d]/g, "");
+  return (
+    <>
+      <p className="eyebrow mb-2">BoshUp! by {COMPANY.name}</p>
+      <h1 className="h1">Help</h1>
+      <p className="mt-2 text-[15px] text-muted">Quick answers, and how to reach a real person.</p>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <a href={`mailto:${COMPANY.email}`} className="card block transition duration-300 hover:-translate-y-0.5">
+          <p className="text-sm text-muted">Email us</p>
+          <p className="font-display text-lg font-bold">{COMPANY.email}</p>
+          <p className="mt-1 text-xs text-muted">We reply within one working day.</p>
+        </a>
+        {wa ? (
+          <a href={`https://wa.me/${wa}`} className="card block transition duration-300 hover:-translate-y-0.5" target="_blank" rel="noopener noreferrer">
+            <p className="text-sm text-muted">WhatsApp us</p>
+            <p className="font-display text-lg font-bold">+{wa}</p>
+            <p className="mt-1 text-xs text-muted">Weekdays, 9am to 5pm.</p>
+          </a>
+        ) : (
+          <div className="card">
+            <p className="text-sm text-muted">Already signed up?</p>
+            <p className="font-display text-lg font-bold">Ask Jo in the app</p>
+            <p className="mt-1 text-xs text-muted">Jo knows how every screen and setting works.</p>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-8">
+        {FAQS.map((f, i) => (
+          <Section key={f.id} id={f.id} n={i + 1} title={f.q}>
+            {f.a}
+          </Section>
+        ))}
+      </div>
+    </>
+  );
+}

@@ -37,7 +37,7 @@ export default async function WhatsAppSettings() {
             <div className="mt-4"><Notice tone="error">{account.last_error ?? "There's a problem with this connection. Reconnect below."}</Notice></div>
           )}
           <div className="mt-4">
-            <Notice tone="success">BoshUp! is answering this number. Message it from another phone to see it work.</Notice>
+            <Notice tone="success">Jo is answering this number. Message it from another phone to see it work.</Notice>
           </div>
           <p className="mt-4 text-sm">
             <span className="font-semibold">Reminder message: </span>

@@ -9,7 +9,7 @@ const TABS = [
   { href: "/app/settings/automations", label: "Automations" },
   { href: "/app/settings/whatsapp", label: "WhatsApp" },
   { href: "/app/settings/billing", label: "Plan & billing" },
-  { href: "/app/try", label: "Try BoshUp!" },
+  { href: "/app/try", label: "Practise with Jo" },
 ];
 
 export function SettingsTabs() {

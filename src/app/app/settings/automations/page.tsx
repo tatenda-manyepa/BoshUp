@@ -63,24 +63,29 @@ export default async function AutomationsPage() {
           </label>
         </Card>
 
-        <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="soon" on={a.checklist.on}>
-          <p className="text-sm text-muted">Sent to you the morning of each job, so nothing gets left in the van.</p>
+        <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="live" on={a.checklist.on}>
+          <p className="text-sm text-muted">Sent to you on WhatsApp the evening before (or the morning of) each job, with the jobs and this list, so nothing gets left in the van. Needs your mobile in Settings › Business.</p>
           <label className="block text-sm">
             One item per line
             <textarea name="job_checklist" rows={5} defaultValue={a.checklist.items.join("\n")} className="input mt-1" />
           </label>
         </Card>
 
-        <Card i={2} name="feedback_enabled" title="Customer feedback" status="soon" on={a.feedback.on}>
+        <Card i={2} name="feedback_enabled" title="Customer feedback" status="live" on={a.feedback.on}>
           <p className="text-sm text-muted">Up to 3 quick questions after each job. Happy customers are asked for a Google review; anything less comes privately to you.</p>
+          <label className="block text-sm">
+            Your Google review link (optional)
+            <input name="google_review_url" type="url" defaultValue={business.google_review_url ?? ""} className="input mt-1" placeholder="https://g.page/r/…/review" />
+            <span className="hint">In Google Business Profile, tap &quot;Ask for reviews&quot; and copy the link.</span>
+          </label>
           <label className="block text-sm">
             One question per line (up to 3)
             <textarea name="feedback_questions" rows={3} defaultValue={a.feedback.questions.join("\n")} className="input mt-1" />
           </label>
         </Card>
 
-        <Card i={3} name="aftercare_enabled" title="Aftercare message" status="soon" on={a.aftercare.on}>
-          <p className="text-sm text-muted">Advice for your customer after the job, in your words. Part of Pro.</p>
+        <Card i={3} name="aftercare_enabled" title="Aftercare message" status="live" on={a.aftercare.on}>
+          <p className="text-sm text-muted">Advice for your customer an hour or so after the job, in your words, sent with the first feedback question. Part of Pro.</p>
           <label className="block text-sm">
             Message
             <textarea name="aftercare_message" rows={3} defaultValue={a.aftercare.message} className="input mt-1" maxLength={1000} />

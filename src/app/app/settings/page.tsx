@@ -8,6 +8,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function GeneralSettings() {
   const { business: b } = await requireBusiness();
+  const an = b.agent_name || "Jo";
   return (
     <ActionForm action={saveGeneral} className="space-y-6">
       <section className="card grid gap-4 sm:grid-cols-2">
@@ -17,6 +18,12 @@ export default async function GeneralSettings() {
         <label className="text-sm">
           Your mobile (for alerts)
           <input name="owner_mobile" defaultValue={b.owner_mobile ?? ""} className="input mt-1" inputMode="tel" />
+          <span className="hint">Alerts and your pre-job checklist come here. Text your business WhatsApp number from this mobile to run your diary with {an}.</span>
+        </label>
+        <label className="text-sm">
+          Your assistant&apos;s name
+          <input name="agent_name" defaultValue={b.agent_name || "Jo"} className="input mt-1" maxLength={20} required />
+          <span className="hint">What customers and you call your assistant, e.g. Jo.</span>
         </label>
         <label className="text-sm">
           What you do
@@ -27,7 +34,7 @@ export default async function GeneralSettings() {
           <select name="work_mode" defaultValue={b.work_mode ?? (b.travel_radius_miles > 0 ? "mobile" : "premises")} className="input mt-1">
             <option value="mobile">I go to customers</option>
             <option value="premises">Customers come to me</option>
-            <option value="both">Both (BoshUp! asks each customer)</option>
+            <option value="both">Both ({an} asks each customer, or set it per service)</option>
           </select>
         </label>
         <label className="text-sm">
@@ -63,7 +70,7 @@ export default async function GeneralSettings() {
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="h2 sm:col-span-2">Booking rules</h2>
         <label className="text-sm sm:col-span-2">
-          How BoshUp! books
+          How {an} books
           <select name="booking_mode" defaultValue={b.booking_mode} className="input mt-1">
             <option value="approve">I approve each booking with one tap</option>
             <option value="auto">Book free slots straight in</option>
@@ -80,13 +87,13 @@ export default async function GeneralSettings() {
             <option value={60}>Hour</option>
           </select>
         </label>
-        <p className="hint sm:col-span-2">BoshUp! also allows driving time between jobs when it knows both postcodes.</p>
+        <p className="hint sm:col-span-2">{an} also allows driving time between jobs when it knows both postcodes.</p>
       </section>
 
       <section className="card space-y-4">
-        <h2 className="h2">What BoshUp! should know</h2>
+        <h2 className="h2">What {an} should know</h2>
         <label className="block text-sm">
-          FAQs and notes for BoshUp!
+          FAQs and notes for {an}
           <textarea name="faqs" rows={5} defaultValue={b.faqs ?? ""} className="input mt-1" placeholder="e.g. We take card or bank transfer. Parking: please leave the drive free. We don't do gas work." />
         </label>
         <label className="block text-sm">
@@ -95,7 +102,7 @@ export default async function GeneralSettings() {
         </label>
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" name="agent_enabled" defaultChecked={b.agent_enabled} />
-          BoshUp! replies to customers (untick to pause BoshUp! everywhere)
+          {an} replies to customers (untick to pause {an} everywhere)
         </label>
         <p className="hint">Reminders, checklists, feedback and aftercare are in <Link className="link" href="/app/settings/automations">Automations</Link>.</p>
       </section>

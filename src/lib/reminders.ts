@@ -14,7 +14,7 @@ type Row = ReminderBooking & {
   business_id: string;
   customer_id: string | null;
   conversation_id: string | null;
-  customers: { name: string | null; phone: string | null; wa_id: string | null } | null;
+  customers: { name: string | null; phone: string | null; wa_id: string | null; opted_out_at?: string | null } | null;
   services: { name: string } | null;
   businesses: { name: string; owner_name: string | null; timezone: string; business_type: string; reminders_enabled: boolean; reminder_note: string | null; plan: Plan; created_at: string; subscription_status: string | null; whatsapp_off_at: string | null; suspended_at: string | null } | null;
 };
@@ -32,7 +32,7 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
   const { data, error } = await db
     .from("bookings")
     .select(
-      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id), services(name), businesses(name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status, whatsapp_off_at, suspended_at)",
+      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id, opted_out_at), services(name), businesses(name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status, whatsapp_off_at, suspended_at)",
     )
     .eq("status", "confirmed")
     .neq("source", "test")
@@ -62,6 +62,11 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
     const mark = (status: string) => db.from("bookings").update({ reminder_status: status, reminder_sent_at: new Date().toISOString() }).eq("id", b.id);
     if (!biz.reminders_enabled) {
       await mark("off");
+      run.skipped++;
+      continue;
+    }
+    if (b.customers?.opted_out_at) {
+      await mark("opted_out");
       run.skipped++;
       continue;
     }
