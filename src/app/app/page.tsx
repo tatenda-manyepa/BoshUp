@@ -4,7 +4,9 @@ import { DateTime } from "luxon";
 import { Empty, Hero, Notice, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { hasOwnerJo } from "@/lib/plans";
+import { env } from "@/lib/env";
 import { AskJoButton } from "./jo-panel";
+import { PushSetup } from "./push-setup";
 import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
 
@@ -92,6 +94,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
           </Link>
         </div>
       </Hero>
+
+      {env.vapidPublicKey() && <PushSetup publicKey={env.vapidPublicKey()} compact />}
 
       {(welcome || !connected) && (
         <section className="card mb-6">

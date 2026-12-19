@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { requireBusiness } from "@/lib/auth";
+import { env } from "@/lib/env";
+import { PushSetup } from "../push-setup";
 import { saveGeneral } from "./actions";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -9,7 +11,14 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function GeneralSettings() {
   const { business: b } = await requireBusiness();
   const an = b.agent_name || "Jo";
+  const vapid = env.vapidPublicKey();
   return (
+    <>
+    {vapid && (
+      <div className="mb-6">
+        <PushSetup publicKey={vapid} />
+      </div>
+    )}
     <ActionForm action={saveGeneral} className="space-y-6">
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="h2 sm:col-span-2">Business</h2>
@@ -18,7 +27,7 @@ export default async function GeneralSettings() {
         <label className="text-sm">
           Your mobile (for alerts)
           <input name="owner_mobile" defaultValue={b.owner_mobile ?? ""} className="input mt-1" inputMode="tel" />
-          <span className="hint">Alerts and your pre-job checklist come here. Text your business WhatsApp number from this mobile to run your diary with {an}.</span>
+          <span className="hint">For your account checks, and a backup for alerts if app alerts are off.</span>
         </label>
         <label className="text-sm">
           Your assistant&apos;s name
@@ -104,9 +113,17 @@ export default async function GeneralSettings() {
           <input type="checkbox" name="agent_enabled" defaultChecked={b.agent_enabled} />
           {an} replies to customers (untick to pause {an} everywhere)
         </label>
+        <label className="flex items-start gap-2 text-sm font-medium">
+          <input type="checkbox" name="owner_whatsapp_chat" defaultChecked={b.owner_whatsapp_chat ?? false} className="mt-1" />
+          <span>
+            Let me text my business WhatsApp number to talk to {an}
+            <span className="hint block font-normal">Only if your mobile above is a different number from your business WhatsApp. Messages from it go to {an} as you, never as a customer.</span>
+          </span>
+        </label>
         <p className="hint">Reminders, checklists, feedback and aftercare are in <Link className="link" href="/app/settings/automations">Automations</Link>.</p>
       </section>
     </ActionForm>
+    </>
   );
 }
 

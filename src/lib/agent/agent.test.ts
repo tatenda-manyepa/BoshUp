@@ -386,6 +386,7 @@ describe("WhatsApp webhook processing", () => {
   it("treats the owner texting their own business number as talking to their assistant", async () => {
     fake.table("businesses")[0].owner_mobile = "+447700900123";
     fake.table("businesses")[0].owner_id = "u1";
+    fake.table("businesses")[0].owner_whatsapp_chat = true;
     const jo = await import("@/lib/jo/run");
     const histories: unknown[] = [];
     const spy = vi.spyOn(jo, "runJo").mockImplementation(async (_db, args) => {

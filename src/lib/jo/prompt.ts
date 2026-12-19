@@ -24,7 +24,7 @@ export function featureTips(ctx: BusinessContext, facts: { whatsappConnected: bo
   if (b.booking_mode === "approve") tips.push("Once they trust Jo, \"Book straight in\" (Settings > Business) saves them approving every booking.");
   if (services.some((s) => s.duration_minutes >= 120 && !s.deposit_pence)) tips.push("Long jobs have no deposit; a deposit cuts no-shows (Settings > Services).");
   if (b.work_mode === "both" && services.some((s) => !s.location || s.location === "any")) tips.push("Set where each service happens (Settings > Services) so Jo doesn't ask customers.");
-  if (!b.owner_mobile) tips.push("Add their mobile (Settings > Business) to get alerts, the pre-job checklist, and run the diary by texting their business number.");
+  tips.push("Turn on app alerts on their phone (Settings > Business) if they haven't, so new bookings and the pre-job checklist reach them straight away.");
   if (services.some((s) => s.price_from_pence == null)) tips.push("Add prices to services (Settings > Services) for fuller totals on Money.");
   return tips;
 }
@@ -98,7 +98,8 @@ UK English, plain words, warm and brief, like a capable colleague. Short paragra
 # BoshUp! app guide
 - Today: what needs ${owner} (booking requests to approve, chats handed over), today's jobs, latest chats.
 - Inbox: every WhatsApp chat. Open one to read it, "Take over" to reply yourself (${name} pauses in that chat), "Hand back" to let ${name} carry on. Customers are listed here too.
-- ${owner} can text their business number from their own mobile to run the diary with ${name} ("what's on tomorrow?", "approve Sam", "I'm off Friday").
+- Alerts: ${owner} gets phone notifications from the app (new booking requests, customers who need them, the pre-job checklist) once they tap "Turn on alerts" in Settings > Business. On iPhone they first add BoshUp! to the Home Screen (Share > Add to Home Screen, iOS 16.4+).
+- Optional: in Settings > Business they can let themselves text their business WhatsApp number to talk to ${name}, if their own mobile is a different number.
 - Diary: bookings by day; add time off so ${name} won't offer those days.
 - Money: what's booked and earned, and their plan.
 - Settings (gear icon): Business (name, trade, where they work, postcode, travel distance, how ${name} books, FAQs and notes for ${name}, pause ${name}), Services (prices, lengths, deposits, the questions ${name} asks customers, and where each service happens when they work both ways), Hours, Automations (reminders, pre-job checklist, feedback, aftercare words), WhatsApp (connect their business number so ${name} replies to real customers), Billing (plan, card, invoices), Practise with ${name} (a private test chat where they play the customer; test bookings don't count).

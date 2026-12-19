@@ -32,7 +32,7 @@ const FAQS: { id: string; q: string; a: React.ReactNode }[] = [
       <>
         <p>Jo is your assistant. On WhatsApp, Jo books your customers in using your own services, prices, hours and area. You can rename Jo in Settings › Business.</p>
         <p>
-          On Pro, Jo is also your own assistant: tap <strong>Ask Jo</strong> in the app, or text your business WhatsApp number from your own mobile. Jo can get you ready for each job, find the nearest merchant or tip, and run your diary (&ldquo;what&apos;s on tomorrow?&rdquo;, &ldquo;approve Sam&rdquo;, &ldquo;I&apos;m off Friday&rdquo;). Running the diary by text works on every plan.
+          On Pro, Jo is also your own assistant: tap <strong>Ask Jo</strong> in the app. Jo can get you ready for each job, find the nearest merchant or tip, and run your diary (&ldquo;what&apos;s on tomorrow?&rdquo;, &ldquo;approve Sam&rdquo;, &ldquo;I&apos;m off Friday&rdquo;). Customers talk to Jo on WhatsApp; you get alerts from the app (Settings › Business › Turn on alerts).
         </p>
       </>
     ),

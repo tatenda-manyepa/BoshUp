@@ -129,7 +129,7 @@ export async function processWebhook(db: SupabaseClient, payload: WebhookPayload
 
       for (const m of value.messages) {
         // The owner texting their own business number: Jo answers them as their assistant.
-        if (business && secret && isOwnerSender(business, m.from)) {
+        if (business?.owner_whatsapp_chat && secret && isOwnerSender(business, m.from)) {
           const media = mediaOf(m);
           await markRead(phoneNumberId, secret.access_token, m.id);
           await handleOwnerMessage(db, {

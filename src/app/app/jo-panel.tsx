@@ -98,6 +98,26 @@ export function JoPanel({ name = "Jo" }: { name?: string }) {
     [state, load, send],
   );
 
+  // A tapped alert (e.g. the pre-job checklist) opens the app with ?jo=open.
+  const openedFromAlert = useRef(false);
+  useEffect(() => {
+    if (openedFromAlert.current) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("jo") !== "open") return;
+    const t = setTimeout(() => {
+      openedFromAlert.current = true;
+      url.searchParams.delete("jo");
+      window.history.replaceState(null, "", url.toString());
+      show();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [show]);
+
+  // The service worker makes BoshUp! installable and shows alerts.
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     const onAsk = (e: Event) => show((e as CustomEvent<string>).detail);
     window.addEventListener(JO_ASK_EVENT, onAsk);

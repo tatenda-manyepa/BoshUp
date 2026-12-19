@@ -58,6 +58,8 @@ export type Business = {
   // Batch 1 (migration 0008).
   google_review_url?: string | null;
   owner_wa_last_inbound_at?: string | null;
+  /** The owner can text their business number to talk to Jo (migration 0009, off by default). */
+  owner_whatsapp_chat?: boolean;
   // Trust and safety (migration 0006). Only KAI-TEQ changes these.
   whatsapp_off_at?: string | null;
   whatsapp_off_reason?: string | null;

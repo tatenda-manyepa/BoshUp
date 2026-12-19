@@ -64,7 +64,7 @@ export default async function AutomationsPage() {
         </Card>
 
         <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="live" on={a.checklist.on}>
-          <p className="text-sm text-muted">Sent to you on WhatsApp the evening before (or the morning of) each job, with the jobs and this list, so nothing gets left in the van. Needs your mobile in Settings › Business.</p>
+          <p className="text-sm text-muted">Sent to you as an app alert the evening before (or the morning of) each job, with the jobs and this list, so nothing gets left in the van. Turn alerts on in Settings › Business.</p>
           <label className="block text-sm">
             One item per line
             <textarea name="job_checklist" rows={5} defaultValue={a.checklist.items.join("\n")} className="input mt-1" />

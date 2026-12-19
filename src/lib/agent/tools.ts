@@ -7,7 +7,7 @@ import { isMobileBusiness, loadBusy, offersBoth, type BusinessContext } from "@/
 import { distanceKm, kmToMiles, lookupPostcode, normalisePostcode, type LatLng } from "@/lib/geo";
 import { formatPence, priceText } from "@/lib/templates";
 import type { Conversation, Customer, Service } from "@/lib/types";
-import { notifyOwner } from "@/lib/whatsapp/notify";
+import { alertOwner } from "@/lib/owner-alert";
 
 export type ToolContext = {
   db: SupabaseClient;
@@ -299,7 +299,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
 
   const label = slotLabel(start.getTime(), b.timezone);
   if (status === "pending" && t.conversation.channel !== "test") {
-    await notifyOwner(t.db, b, `New booking request: ${service.name} for ${name}, ${label}. Open BoshUp! to approve.`);
+    await alertOwner(t.db, b, { title: "New booking request", body: `${service.name} for ${name}, ${label}. Tap to approve.`, url: "/app#needs-you", tag: `booking-${booking.id}` });
   }
   t.actions.push(`book_appointment:${status}:${service.name}:${label}`);
   return {
@@ -371,7 +371,7 @@ async function cancelBooking(t: ToolContext, input: Json): Promise<Json> {
   await t.db.from("bookings").update({ status: "cancelled" }).eq("id", booking.id);
   const label = slotLabel(Date.parse(booking.starts_at), t.ctx.business.timezone);
   if (t.conversation.channel !== "test") {
-    await notifyOwner(t.db, t.ctx.business, `${t.customer.name || "A customer"} cancelled their booking for ${label}.`);
+    await alertOwner(t.db, t.ctx.business, { title: "Booking cancelled", body: `${t.customer.name || "A customer"} cancelled their booking for ${label}.`, url: "/app/diary", tag: `booking-${booking.id}` });
   }
   t.actions.push(`cancel_booking:${label}`);
   return { ok: true, cancelled: label, policy: t.ctx.business.cancellation_policy };
@@ -396,7 +396,7 @@ async function recordFeedback(t: ToolContext, input: Json): Promise<Json> {
   t.actions.push(`record_feedback${rating ? `:${rating}` : ""}`);
 
   if (rating != null && rating <= 3 && t.conversation.channel !== "test") {
-    await notifyOwner(t.db, b, `${t.customer.name || "A customer"} rated a job ${rating}/5: "${String(input.answer).slice(0, 200)}". Have a look in BoshUp!.`);
+    await alertOwner(t.db, b, { title: `${rating}/5 from ${t.customer.name || "a customer"}`, body: `"${String(input.answer).slice(0, 200)}"`, url: `/app/inbox/${t.conversation.id}` });
   }
   if (rating != null && rating >= 4 && b.google_review_url) {
     return { ok: true, review_link: b.google_review_url, tell_customer: "Thank them warmly and ask, if they have a minute, to leave a Google review at review_link. Then ask any remaining question." };
@@ -419,11 +419,13 @@ async function handOver(t: ToolContext, input: Json): Promise<Json> {
   await t.db.from("conversations").update({ status: "needs_owner", agent_paused: true }).eq("id", t.conversation.id);
   t.conversation.agent_paused = true;
   if (t.conversation.channel !== "test") {
-    await notifyOwner(
-      t.db,
-      t.ctx.business,
-      `${urgent ? "URGENT: " : ""}${t.customer.name || "A customer"} needs you: ${String(input.summary ?? input.reason)}`,
-    );
+    await alertOwner(t.db, t.ctx.business, {
+      title: `${urgent ? "Urgent: " : ""}${t.customer.name || "A customer"} needs you`,
+      body: String(input.summary ?? input.reason),
+      url: `/app/inbox/${t.conversation.id}`,
+      tag: `handover-${t.conversation.id}`,
+      urgent,
+    });
   }
   t.actions.push(`hand_over_to_owner:${input.reason}${urgent ? ":urgent" : ""}`);
   return { ok: true, tell_customer: `${t.ctx.business.owner_name || "The owner"} has been told and will reply personally.` };

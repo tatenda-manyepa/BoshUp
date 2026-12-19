@@ -44,7 +44,7 @@ export async function openJo(): Promise<JoState> {
   const job = next.data;
   const greeting = job
     ? `Hi ${name}. Your next job is ${job.services?.name ?? "a booking"}, ${slotLabel(Date.parse(job.starts_at), business.timezone)}${job.postcode ? ` in ${job.postcode}` : ""}. Want to check you've got everything for it?`
-    : `Hi ${name}, I'm ${business.agent_name || "Jo"}. Ask me about your jobs, your business or anything in BoshUp!. You can also text me from your mobile on your business WhatsApp number.`;
+    : `Hi ${name}, I'm ${business.agent_name || "Jo"}${/[.!?]$/.test(business.agent_name || "Jo") ? "" : "."} Ask me about your jobs, your business or anything in the app.`;
   const suggestions = job
     ? ["Prep me for my next job", "Find the nearest trade counter to that job", "What's on this week?"]
     : ["What's on this week?", "Where's the nearest tip?", "What should I set up next?"];

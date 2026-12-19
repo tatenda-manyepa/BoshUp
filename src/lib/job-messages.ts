@@ -67,7 +67,14 @@ export async function sendDueChecklists(db: SupabaseClient, now = new Date()): P
       job_details: r.job_details,
     }));
     try {
-      const how = await sendToOwner(db, business, checklistText(jobs, a.checklist.items, business.timezone, now, business.agent_name || "Jo"), now);
+      const first = [...jobs].sort((x, y) => Date.parse(x.starts_at) - Date.parse(y.starts_at))[0];
+      const how = await sendToOwner(
+        db,
+        business,
+        checklistText(jobs, a.checklist.items, business.timezone, now, business.agent_name || "Jo"),
+        { title: `${jobs.length} job${jobs.length === 1 ? "" : "s"} coming up`, summary: `First: ${first.service}${first.postcode ? ` in ${first.postcode}` : ""}. Tap to check your kit with ${business.agent_name || "Jo"}.` },
+        now,
+      );
       await mark(how === "app_only" ? "app_only" : "sent");
       run.checklists++;
     } catch (err) {

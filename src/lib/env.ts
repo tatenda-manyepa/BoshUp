@@ -25,6 +25,10 @@ export const env = {
   /** Optional approved utility template for after-job follow-ups, with {{1}} customer name and {{2}} business name. */
   feedbackTemplate: () => process.env.WHATSAPP_FEEDBACK_TEMPLATE || "",
   feedbackTemplateLang: () => process.env.WHATSAPP_FEEDBACK_TEMPLATE_LANG || "en_GB",
+  /** Phone notifications (web push). Make a pair once with `npx web-push generate-vapid-keys`. Alerts are off until both are set. */
+  vapidPublicKey: () => process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "",
+  vapidPrivateKey: () => process.env.VAPID_PRIVATE_KEY || "",
+  vapidSubject: () => process.env.VAPID_SUBJECT || "mailto:hello@kai-teq.com",
   /** Optional: KAI-TEQ's support WhatsApp number for the Help page, e.g. +447700900123. */
   supportWhatsapp: () => process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "",
   ownerTemplateLang: () => process.env.WHATSAPP_OWNER_TEMPLATE_LANG || "en_GB",
