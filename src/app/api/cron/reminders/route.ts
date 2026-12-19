@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { syncCalendars } from "@/lib/google-calendar";
 import { sendDueChecklists, sendDueFollowups } from "@/lib/job-messages";
 import { sendDueReminders } from "@/lib/reminders";
+import { sendDueSubReminders } from "@/lib/handoff-messages";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -26,11 +27,12 @@ export async function POST(request: Request) {
       return { error: String(err instanceof Error ? err.message : err) };
     }
   };
-  const [reminders, checklists, followups, calendars] = await Promise.all([
+  const [reminders, checklists, followups, jobReminders, calendars] = await Promise.all([
     settle("reminders", () => sendDueReminders(db)),
     settle("checklists", () => sendDueChecklists(db)),
     settle("followups", () => sendDueFollowups(db)),
+    settle("job_reminders", () => sendDueSubReminders(db)),
     settle("calendars", () => syncCalendars(db)),
   ]);
-  return NextResponse.json({ reminders, checklists, followups, calendars });
+  return NextResponse.json({ reminders, checklists, followups, jobReminders, calendars });
 }

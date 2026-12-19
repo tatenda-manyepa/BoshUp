@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireBusiness } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { fmtTime } from "@/lib/format";
+import { tellCustomer } from "@/lib/handoff-messages";
 import { pushToUsers } from "@/lib/push";
 import { sendSms } from "@/lib/sms";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -113,7 +114,7 @@ async function loadBooking(id: string, businessId: string) {
 }
 
 /** Give a job to a team member (or back to yourself with null). */
-export async function assignBooking(id: string, memberId: string | null): Promise<ActionResult> {
+export async function assignBooking(id: string, memberId: string | null, tell = true): Promise<ActionResult> {
   const { business, userId } = await requireTeamOwner();
   if (memberId && !hasTeam(business)) return { ok: false, error: "Passing jobs on comes with the Growth plan." };
   const { db, booking } = await loadBooking(id, business.id);
@@ -127,7 +128,19 @@ export async function assignBooking(id: string, memberId: string | null): Promis
   }
   const { error } = await db
     .from("bookings")
-    .update({ assigned_to: toMe ? null : memberId, sub_name: null, sub_phone: null, handoff_note: null, handoff_token: null, handoff_status: null, handoff_at: toMe ? null : new Date().toISOString() })
+    .update({
+      assigned_to: toMe ? null : memberId,
+      sub_name: null,
+      sub_phone: null,
+      sub_email: null,
+      handoff_note: null,
+      handoff_token: null,
+      handoff_status: null,
+      handoff_via: null,
+      sub_reminded_at: null,
+      customer_told: toMe ? null : tell ? "pending" : "off",
+      handoff_at: toMe ? null : new Date().toISOString(),
+    })
     .eq("id", id);
   if (error) {
     if (error.code === CLASH) return { ok: false, error: toMe ? "You already have a job at that time." : `${name} already has a job at that time.` };
@@ -153,6 +166,10 @@ export async function assignBooking(id: string, memberId: string | null): Promis
       const emailed = to ? await emailTeamJob(to, { name, businessName: business.name, job, when, link: `${env.appUrl()}/app/diary` }) : false;
       told = emailed ? "They don't have phone alerts on yet, so we emailed them." : "They don't have phone alerts on yet, so let them know.";
     }
+    if (tell) {
+      const c = await tellCustomer(db, business, id, name).catch(() => "manual" as const);
+      told += c === "sent" ? " We've told the customer who's coming." : c === "manual" ? " Let the customer know from the diary." : "";
+    }
   }
   revalidatePath("/app", "layout");
   return { ok: true, message: toMe ? "It's back in your diary." : `Passed to ${name}. ${told}` };
@@ -169,6 +186,7 @@ const Outside = z
     sub_email: z.string().trim().toLowerCase().max(200).optional().default(""),
     handoff_note: z.string().trim().max(500).optional().default(""),
     send_via: z.enum(["whatsapp", "text", "email"]).optional().default("whatsapp"),
+    tell_customer: z.boolean().optional().default(true),
   })
   .refine((v) => v.sub_phone || v.sub_email, { message: "Add their mobile or their email, so we can send them the job." })
   .refine((v) => (v.send_via === "email" ? v.sub_email : v.sub_phone), { message: "Add their details for the way you chose to send it." })
@@ -182,19 +200,19 @@ export type PassResult = { ok: true; sentVia: ("whatsapp" | "text" | "email")[];
  * away: by email, and on WhatsApp from the business's own number once it's
  * connected. If neither could go, the owner gets a ready-made WhatsApp message.
  */
-export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string; send_via?: "whatsapp" | "text" | "email" }): Promise<PassResult> {
+export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string; send_via?: "whatsapp" | "text" | "email"; tell_customer?: boolean }): Promise<PassResult> {
   const { business, email: myEmail } = await requireTeamOwner();
   if (!hasTeam(business)) return { ok: false, error: "Passing jobs on comes with the Growth plan." };
   const parsed = Outside.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const { sub_name, sub_phone, sub_email, handoff_note, send_via } = parsed.data;
+  const { sub_name, sub_phone, sub_email, handoff_note, send_via, tell_customer } = parsed.data;
   const { db, booking } = await loadBooking(id, business.id);
   if (!booking) return { ok: false, error: "That booking has gone." };
   const token = newToken();
   const digits = waDigits(sub_phone);
   const { error } = await db
     .from("bookings")
-    .update({ assigned_to: null, sub_name, sub_phone: digits ? `+${digits}` : null, sub_email: sub_email || null, handoff_note: handoff_note || null, handoff_token: token, handoff_status: "sent", handoff_at: new Date().toISOString(), handoff_sent_via: null })
+    .update({ assigned_to: null, sub_name, sub_phone: digits ? `+${digits}` : null, sub_email: sub_email || null, handoff_note: handoff_note || null, handoff_token: token, handoff_status: "sent", handoff_at: new Date().toISOString(), handoff_sent_via: null, handoff_via: send_via, sub_reminded_at: null, customer_told: tell_customer ? "pending" : "off" })
     .eq("id", id);
   if (error) return { ok: false, error: error.message };
 
@@ -214,4 +232,22 @@ export async function passToOutside(id: string, input: { sub_name: string; sub_p
   // Not sent automatically but we have their number: a ready-made WhatsApp message.
   const text = `Hi ${sub_name}, it's ${from}. Can you take this job for me? ${job}, ${when}. Details and a yes/no button here: ${link}`;
   return { ok: true, sentVia, link, whatsapp: digits && !sentVia.length ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null };
+}
+
+/** Invite the person you're passing a job to onto your team, from the diary. */
+export async function inviteFromJob(input: { name: string; phone: string; email: string; via: "whatsapp" | "text" | "email" }): Promise<InviteResult> {
+  const form = new FormData();
+  form.set("display_name", input.name);
+  form.set("phone", input.phone);
+  form.set("email", input.email);
+  form.set("send_via", input.via);
+  return inviteMember(null, form);
+}
+
+/** The owner told the customer themselves (no WhatsApp number connected yet). */
+export async function markCustomerTold(id: string): Promise<ActionResult> {
+  const { business } = await requireTeamOwner();
+  await createAdminClient().from("bookings").update({ customer_told: "sent" }).eq("id", id).eq("business_id", business.id);
+  revalidatePath("/app", "layout");
+  return { ok: true };
 }

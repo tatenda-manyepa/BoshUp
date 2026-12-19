@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { tellCustomer } from "@/lib/handoff-messages";
 import { alertOwner } from "@/lib/owner-alert";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Business } from "@/lib/types";
@@ -18,9 +19,11 @@ export async function respondToJob(token: string, accept: boolean): Promise<{ ok
   await db.from("bookings").update({ handoff_status: accept ? "accepted" : "declined", handoff_at: new Date().toISOString() }).eq("id", b.id);
   const { data: business } = await db.from("businesses").select("*").eq("id", b.business_id).maybeSingle<Business>();
   if (business) {
+    // They said yes: let the customer know who's coming (unless the owner chose not to).
+    const told = accept ? await tellCustomer(db, business, b.id, b.sub_name).catch(() => "manual" as const) : "off";
     await alertOwner(db, business, {
       title: accept ? `${b.sub_name} took the job` : `${b.sub_name} can't take the job`,
-      body: `${b.services?.name ?? "Job"} on ${new Date(b.starts_at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: business.timezone })}.${accept ? "" : " Open the diary to pass it to someone else."}`,
+      body: `${b.services?.name ?? "Job"} on ${new Date(b.starts_at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: business.timezone })}.${accept ? (told === "manual" ? " Open the diary to let the customer know who's coming." : told === "sent" ? " We've told the customer." : "") : " Open the diary to pass it to someone else."}`,
       url: "/app/diary",
       tag: `job-${b.id}`,
       urgent: !accept,

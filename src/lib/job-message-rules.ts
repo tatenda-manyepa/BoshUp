@@ -94,3 +94,18 @@ export function optKeyword(text: string): "stop" | "start" | null {
   if (["start", "unstop", "opt in", "subscribe"].includes(t)) return "start";
   return null;
 }
+
+/**
+ * The day-before reminder for someone doing a passed-on job: same timing as
+ * the owner's checklist, but not within an hour of them saying yes (they've
+ * only just read the details).
+ */
+export function isSubReminderDue(startsAt: string, acceptedAt: string | null, timezone: string, now: Date): boolean {
+  if (acceptedAt && now.getTime() - Date.parse(acceptedAt) < 3_600_000) return false;
+  return isChecklistDue(startsAt, timezone, now);
+}
+
+/** What the customer is told when someone else is doing their job. */
+export function customerUpdateText(doer: string, startsAt: string, timezone: string, now: Date): string {
+  return `${doer} will be doing the job ${whenText(startsAt, timezone, now)}.`;
+}

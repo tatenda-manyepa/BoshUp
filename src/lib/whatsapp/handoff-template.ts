@@ -3,55 +3,85 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createTemplate, e164ToWaId, findTemplate, GraphError, sendTemplate } from "./api";
 
 /**
- * The job-offer template, sent from the business's own WhatsApp number when a
- * job is passed to someone outside BoshUp!. Like the reminder, every account
- * gets its own copy, created when the number connects (or on first use).
- * {{1}} their name, {{2}} who's asking, {{3}} the job and time, {{4}} the link.
+ * Templates for jobs passed on, sent from the business's own WhatsApp number.
+ * Like the reminder, every account gets its own copy, created when the number
+ * connects (or on first use), and approved by Meta, usually within minutes.
  */
-export const HANDOFF_TEMPLATE_NAME = "job_offer";
+export const JOB_TEMPLATES = {
+  /** To someone outside BoshUp!: {{1}} their name, {{2}} who's asking, {{3}} the job and time, {{4}} the link. */
+  job_offer: {
+    body: "Hi {{1}}, {{2}} would like to pass you a job: {{3}}. See the details and say yes or no here: {{4}} Thank you.",
+    example: ["Mark", "Dave at Dave's Plumbing", "boiler service, Mon 14 Dec at 9am", "https://boshup.kai-teq.com/job/abc123"],
+  },
+  /** The day before, to whoever's doing it: {{1}} their name, {{2}} who for, {{3}} the job and time, {{4}} the link. */
+  job_reminder: {
+    body: "Hi {{1}}, a reminder of the job you're doing for {{2}}: {{3}}. The details are here: {{4}} Thank you.",
+    example: ["Mark", "Dave's Plumbing", "boiler service, tomorrow (Mon 14 Dec) at 9am", "https://boshup.kai-teq.com/job/abc123"],
+  },
+  /** To the customer: {{1}} their name, {{2}} the service, {{3}} the business, {{4}} the update. */
+  job_update: {
+    body: "Hi {{1}}, an update about your {{2}} with {{3}}: {{4}} Reply here if you have any questions.",
+    example: ["Sam", "boiler service", "Dave's Plumbing", "Mark from our team will be doing the job on Mon 14 Dec at 9am."],
+  },
+} as const;
+export type JobTemplate = keyof typeof JOB_TEMPLATES;
 const LANG = "en_GB";
-export const HANDOFF_TEMPLATE_BODY =
-  "Hi {{1}}, {{2}} would like to pass you a job: {{3}}. See the details and say yes or no here: {{4}} Thank you.";
-const EXAMPLE = ["Mark", "Dave at Dave's Plumbing", "boiler service, Mon 14 Dec at 9am", "https://boshup.kai-teq.com/job/abc123"];
 
-async function ensure(db: SupabaseClient, businessId: string, wabaId: string, token: string): Promise<string | null> {
-  let status: string | null = null;
+type Account = { phone_number_id: string; waba_id: string | null; status: string; template_statuses: Record<string, string> | null };
+
+async function ensure(db: SupabaseClient, businessId: string, wabaId: string, token: string, name: JobTemplate, known: Record<string, string>): Promise<string> {
+  let status: string;
   try {
-    const existing = await findTemplate(wabaId, token, HANDOFF_TEMPLATE_NAME, LANG);
+    const existing = await findTemplate(wabaId, token, name, LANG);
     if (existing) status = existing.status ?? "PENDING";
-    else status = (await createTemplate(wabaId, token, { name: HANDOFF_TEMPLATE_NAME, language: LANG, category: "UTILITY", body: HANDOFF_TEMPLATE_BODY, example: EXAMPLE })).status ?? "PENDING";
+    else status = (await createTemplate(wabaId, token, { name, language: LANG, category: "UTILITY", body: JOB_TEMPLATES[name].body, example: [...JOB_TEMPLATES[name].example] })).status ?? "PENDING";
   } catch (err) {
-    console.error("Job offer template set-up failed", businessId, err);
+    console.error("Template set-up failed", name, businessId, err);
     status = err instanceof GraphError ? `ERROR: ${err.message}`.slice(0, 200) : "ERROR";
   }
-  await db.from("whatsapp_accounts").update({ handoff_template_status: status }).eq("business_id", businessId);
+  known[name] = status;
+  await db.from("whatsapp_accounts").update({ template_statuses: known }).eq("business_id", businessId);
   return status;
 }
 
-/** Create the template when a number connects. Never throws. */
+/** Create all the job templates when a number connects. Never throws. */
 export async function ensureHandoffTemplate(db: SupabaseClient, businessId: string, wabaId: string | null, token: string) {
-  if (wabaId) await ensure(db, businessId, wabaId, token);
+  if (!wabaId) return;
+  const known: Record<string, string> = {};
+  for (const name of Object.keys(JOB_TEMPLATES) as JobTemplate[]) await ensure(db, businessId, wabaId, token, name, known);
+}
+
+/** The business's connected number and token, or null. */
+export async function businessWhatsApp(db: SupabaseClient, businessId: string) {
+  const [{ data: account }, { data: secret }] = await Promise.all([
+    db.from("whatsapp_accounts").select("phone_number_id, waba_id, status, template_statuses").eq("business_id", businessId).maybeSingle<Account>(),
+    db.from("whatsapp_secrets").select("access_token").eq("business_id", businessId).maybeSingle<{ access_token: string }>(),
+  ]);
+  if (!account || account.status !== "connected" || !secret) return null;
+  return { account, token: secret.access_token };
 }
 
 /**
- * Send a job offer on WhatsApp from the business's number. Returns false when
- * WhatsApp isn't connected yet or the template isn't approved, so the owner
- * can send it themselves.
+ * Send one of the job templates from the business's number. Returns the
+ * message id, or null when WhatsApp isn't connected or the template isn't
+ * approved yet (so the caller can fall back to text, email or the owner).
  */
-export async function sendJobOfferWhatsApp(db: SupabaseClient, businessId: string, phoneE164: string, params: [string, string, string, string]): Promise<boolean> {
-  const [{ data: account }, { data: secret }] = await Promise.all([
-    db.from("whatsapp_accounts").select("phone_number_id, waba_id, status, handoff_template_status").eq("business_id", businessId).maybeSingle(),
-    db.from("whatsapp_secrets").select("access_token").eq("business_id", businessId).maybeSingle(),
-  ]);
-  if (!account || account.status !== "connected" || !secret) return false;
-  let status = account.handoff_template_status as string | null;
-  if (status !== "APPROVED" && account.waba_id) status = await ensure(db, businessId, account.waba_id, secret.access_token);
-  if (status !== "APPROVED") return false;
+export async function sendJobTemplate(db: SupabaseClient, businessId: string, to: string, name: JobTemplate, params: [string, string, string, string]): Promise<string | null> {
+  const wa = await businessWhatsApp(db, businessId);
+  if (!wa) return null;
+  const known = { ...(wa.account.template_statuses ?? {}) };
+  let status = known[name];
+  if (status !== "APPROVED" && wa.account.waba_id) status = await ensure(db, businessId, wa.account.waba_id, wa.token, name, known);
+  if (status !== "APPROVED") return null;
   try {
-    await sendTemplate(account.phone_number_id, secret.access_token, e164ToWaId(phoneE164), HANDOFF_TEMPLATE_NAME, LANG, params);
-    return true;
+    return (await sendTemplate(wa.account.phone_number_id, wa.token, e164ToWaId(to), name, LANG, params)) ?? "sent";
   } catch (err) {
-    console.error("Job offer WhatsApp failed", err);
-    return false;
+    console.error("Job template failed", name, err);
+    return null;
   }
+}
+
+/** A job offer on WhatsApp to someone outside BoshUp!. */
+export async function sendJobOfferWhatsApp(db: SupabaseClient, businessId: string, phoneE164: string, params: [string, string, string, string]): Promise<boolean> {
+  return Boolean(await sendJobTemplate(db, businessId, phoneE164, "job_offer", params));
 }

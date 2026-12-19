@@ -62,3 +62,20 @@ describe("after the job", () => {
     expect(optKeyword("please stop by at 3")).toBeNull();
   });
 });
+
+describe("passed-on job messages", async () => {
+  const { isSubReminderDue, customerUpdateText } = await import("./job-message-rules");
+  const tz = "Europe/London";
+  const now = new Date("2026-12-19T18:00:00Z"); // 6pm Saturday
+  const tomorrow9 = "2026-12-20T09:00:00Z";
+
+  it("reminds the evening before, but not straight after they said yes", () => {
+    expect(isSubReminderDue(tomorrow9, "2026-12-19T10:00:00Z", tz, now)).toBe(true);
+    expect(isSubReminderDue(tomorrow9, "2026-12-19T17:30:00Z", tz, now)).toBe(false);
+    expect(isSubReminderDue("2026-12-22T09:00:00Z", null, tz, now)).toBe(false);
+  });
+
+  it("tells the customer who's coming and when", () => {
+    expect(customerUpdateText("Vee", tomorrow9, tz, now)).toBe("Vee will be doing the job tomorrow (Sun 20 Dec) at 9am.");
+  });
+});

@@ -9,7 +9,8 @@ import { CancelButton, RefundButton } from "../booking-actions";
 import { smsConfigured } from "@/lib/sms";
 import { doerLabel, inviteState } from "@/lib/team";
 import { NewBooking } from "./new-booking";
-import { PassOn } from "./pass-on";
+import { PassOn, TellCustomer } from "./pass-on";
+import { customerUpdateLink } from "@/lib/handoff-messages";
 
 export const metadata: Metadata = { title: "Diary" };
 
@@ -26,6 +27,7 @@ type Row = {
   conversation_id: string | null;
   assigned_to: string | null;
   sub_name: string | null;
+  customer_told?: string | null;
   handoff_status: string | null;
   deposit_status: string;
   deposit_pence: number | null;
@@ -44,7 +46,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
 
   let query = supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, customers(name, phone), services(name)")
+    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, customers(name, phone), services(name)")
     .eq("business_id", business.id)
     .gte("starts_at", weekStart.toUTC().toISO()!)
     .lt("starts_at", weekEnd.toUTC().toISO()!)
@@ -156,6 +158,12 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                               {b.sub_name ? "Passed to " : "Doing it: "}
                               {doerLabel(b, names)}
                             </p>
+                          )}
+                          {isOwner && b.customer_told === "manual" && ["pending", "confirmed"].includes(b.status) && (
+                            <TellCustomer
+                              id={b.id}
+                              href={customerUpdateLink(b.customers?.phone ?? null, b.customers?.name ?? null, b.services?.name ?? "booking", business.name, b.sub_name || names[b.assigned_to ?? ""] || "Someone from our team", b.starts_at, tz)}
+                            />
                           )}
                         </div>
                       </div>
