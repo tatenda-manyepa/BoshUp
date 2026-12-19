@@ -31,13 +31,13 @@ export default async function WhatsAppSettings() {
                 connected {fmtDayTime(account.connected_at, business.timezone)}
               </p>
             </div>
-            <Disconnect />
+            <Disconnect assistant={business.agent_name || "Jo"} />
           </div>
           {account.status !== "connected" && (
             <div className="mt-4"><Notice tone="error">{account.last_error ?? "There's a problem with this connection. Reconnect below."}</Notice></div>
           )}
           <div className="mt-4">
-            <Notice tone="success">Jo is answering this number. Message it from another phone to see it work.</Notice>
+            <Notice tone="success">{business.agent_name || "Jo"} is answering this number. Message it from another phone to see it work.</Notice>
           </div>
           <p className="mt-4 text-sm">
             <span className="font-semibold">Reminder message: </span>

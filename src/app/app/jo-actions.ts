@@ -56,7 +56,7 @@ export async function askJo(text: string): Promise<{ ok: true; reply: string } |
   const { supabase, userId, business } = await requireBusiness();
   if (!hasOwnerJo(business)) return { ok: false, error: "Your assistant in the app comes with the Pro plan." };
   const body = text.trim().slice(0, MAX_LENGTH);
-  if (!body) return { ok: false, error: "Type a message for Jo." };
+  if (!body) return { ok: false, error: `Type a message for ${business.agent_name || "Jo"}.` };
 
   const db = createAdminClient();
   const { data: rows } = await db
@@ -78,7 +78,7 @@ export async function askJo(text: string): Promise<{ ok: true; reply: string } |
     });
   } catch (err) {
     console.error("Jo failed", err);
-    return { ok: false, error: "Jo couldn't answer just now. Try again in a moment." };
+    return { ok: false, error: `${business.agent_name || "Jo"} couldn't answer just now. Try again in a moment.` };
   }
 
   // Explicit times keep the two in order (one insert would give both the same time).

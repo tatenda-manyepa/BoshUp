@@ -84,7 +84,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                     </span>
                   ))}
                   {route.driveMinutes > 0 && <span>About {route.driveMinutes} min driving between jobs</span>}
-                  {route.zigzag && <span className="text-amber-800">Back and forth between areas: Jo will offer new jobs near these first.</span>}
+                  {route.zigzag && <span className="text-amber-800">Back and forth between areas: {business.agent_name || "Jo"} will offer new jobs near these first.</span>}
                 </p>
               )}
               {list.length ? (

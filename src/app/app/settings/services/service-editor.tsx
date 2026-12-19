@@ -9,7 +9,7 @@ const pounds = (p: number | null) => (p == null ? "" : String(p / 100));
 
 const WHERE_LABEL: Record<string, string> = { customer: "I go to them", business: "They come to me" };
 
-function ServiceFields({ s, worksBothWays, trades }: { s?: Service; worksBothWays: boolean; trades: string[] }) {
+function ServiceFields({ s, worksBothWays, trades, assistant }: { s?: Service; worksBothWays: boolean; trades: string[]; assistant: string }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {s && <input type="hidden" name="id" value={s.id} />}
@@ -21,7 +21,7 @@ function ServiceFields({ s, worksBothWays, trades }: { s?: Service; worksBothWay
       <label className="text-sm sm:col-span-2">Price note (optional)<input name="price_note" defaultValue={s?.price_note ?? ""} className="input mt-1" placeholder="e.g. plus parts, per hour" /></label>
       <label className="text-sm sm:col-span-2">Description (optional)<input name="description" defaultValue={s?.description ?? ""} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">
-        Questions Jo asks before booking (one per line)
+        Questions {assistant} asks before booking (one per line)
         <textarea name="questions" rows={3} defaultValue={s?.questions.join("\n")} className="input mt-1" />
       </label>
       {trades.length > 1 ? (
@@ -40,7 +40,7 @@ function ServiceFields({ s, worksBothWays, trades }: { s?: Service; worksBothWay
         <label className="text-sm sm:col-span-2">
           Where it happens
           <select name="location" defaultValue={s?.location ?? "any"} className="input mt-1">
-            <option value="any">Jo asks the customer</option>
+            <option value="any">{assistant} asks the customer</option>
             <option value="customer">I go to them</option>
             <option value="business">They come to me</option>
           </select>
@@ -52,7 +52,7 @@ function ServiceFields({ s, worksBothWays, trades }: { s?: Service; worksBothWay
   );
 }
 
-export function ServiceEditor({ services, worksBothWays, trades }: { services: Service[]; worksBothWays: boolean; trades: string[] }) {
+export function ServiceEditor({ services, worksBothWays, trades, assistant = "Jo" }: { services: Service[]; worksBothWays: boolean; trades: string[]; assistant?: string }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
@@ -61,7 +61,7 @@ export function ServiceEditor({ services, worksBothWays, trades }: { services: S
         editing === s.id ? (
           <div key={s.id} className="card">
             <ActionForm action={saveService}>
-              <ServiceFields s={s} worksBothWays={worksBothWays} trades={trades} />
+              <ServiceFields s={s} worksBothWays={worksBothWays} trades={trades} assistant={assistant} />
             </ActionForm>
             <button className="mt-2 text-sm text-muted" onClick={() => setEditing(null)}>Close</button>
           </div>
@@ -88,7 +88,7 @@ export function ServiceEditor({ services, worksBothWays, trades }: { services: S
         <div className="card">
           <h2 className="h2 mb-3">New service</h2>
           <ActionForm action={saveService} submitLabel="Add service">
-            <ServiceFields worksBothWays={worksBothWays} trades={trades} />
+            <ServiceFields worksBothWays={worksBothWays} trades={trades} assistant={assistant} />
           </ActionForm>
           <button className="mt-2 text-sm text-muted" onClick={() => setEditing(null)}>Close</button>
         </div>

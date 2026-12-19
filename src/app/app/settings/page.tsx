@@ -31,7 +31,7 @@ export default async function GeneralSettings() {
         <label className="text-sm">
           Your first name
           <input name="owner_name" defaultValue={b.owner_name ?? ""} className="input mt-1" />
-          <span className="hint">How the app and Jo greet you, e.g. &ldquo;Evening, Sam.&rdquo;</span>
+          <span className="hint">How the app and {an} greet you, e.g. &ldquo;Evening, Sam.&rdquo;</span>
         </label>
         <label className="text-sm">
           Your mobile (for alerts)

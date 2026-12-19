@@ -4,7 +4,7 @@ import { requireBusiness } from "@/lib/auth";
 import { SettingsTabs } from "../settings/tabs";
 import { TestChat } from "./test-chat";
 
-export const metadata: Metadata = { title: "Practise with Jo" };
+export const metadata: Metadata = { title: "Practise" };
 
 export default async function TryPage() {
   const { supabase, business, userId } = await requireBusiness();

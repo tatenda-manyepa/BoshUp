@@ -67,14 +67,14 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
         {!suspended && a.state === "paid" && a.pastDue && (
           <Link href="/app/settings/billing" className="mb-5 flex animate-rise items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-800">
             <span className="h-2 w-2 shrink-0 animate-blink rounded-full bg-red-500" aria-hidden="true" />
-            Your last payment didn&apos;t go through. Update your card to keep Jo answering.
+            Your last payment didn&apos;t go through. Update your card to keep {business.agent_name || "Jo"} answering.
           </Link>
         )}
 
         {suspended ? (
           <SuspendedWall canManageBilling={Boolean(business.stripe_customer_id)} />
         ) : a.state === "ended" ? (
-          <PlanWall reason={a.reason} ownerName={business.owner_name} />
+          <PlanWall reason={a.reason} ownerName={business.owner_name} assistant={business.agent_name || "Jo"} />
         ) : (
           children
         )}
@@ -90,7 +90,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
 }
 
 /** Shown instead of every page once the trial is over (or the plan was cancelled). */
-function PlanWall({ reason, ownerName }: { reason: "trial_over" | "cancelled"; ownerName: string | null }) {
+function PlanWall({ reason, ownerName, assistant = "Jo" }: { reason: "trial_over" | "cancelled"; ownerName: string | null; assistant?: string }) {
   return (
     <div className="animate-rise">
       <section className="relative mb-6 overflow-hidden rounded-[22px] bg-brand-700 px-6 py-7 text-white shadow-[0_30px_60px_-25px_rgba(6,15,31,0.45)] md:px-8 md:py-9">
@@ -100,7 +100,7 @@ function PlanWall({ reason, ownerName }: { reason: "trial_over" | "cancelled"; o
           Pick a plan to carry on{ownerName ? `, ${ownerName}` : ""}.
         </h1>
         <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/75">
-          Jo has paused and isn&apos;t answering your customers. Your diary, chats and settings are all kept. Pick a plan and it starts answering again straight away.
+          {assistant} has paused and isn&apos;t answering your customers. Your diary, chats and settings are all kept. Pick a plan and it starts answering again straight away.
         </p>
       </section>
       <PlanPicker />

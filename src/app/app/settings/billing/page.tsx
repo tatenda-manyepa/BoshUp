@@ -36,12 +36,12 @@ export default async function BillingPage({ searchParams }: PageProps<"/app/sett
           <p className="font-display text-2xl font-extrabold tracking-[-0.03em]">{planName(business.plan)}</p>
           <p className="mt-1 text-sm text-muted">
             {a.state === "trial" && `${a.daysLeft} day${a.daysLeft === 1 ? "" : "s"} of your free trial left. Pick a plan any time; you won't lose anything.`}
-            {a.state === "ended" && "Jo has stopped answering customers. Pick a plan to switch it back on."}
+            {a.state === "ended" && `${business.agent_name || "Jo"} has stopped answering customers. Pick a plan to switch it back on.`}
             {a.state === "paid" &&
               (a.pastDue
-                ? "Your last payment didn't go through. Update your card so Jo keeps answering."
+                ? `Your last payment didn't go through. Update your card so ${business.agent_name || "Jo"} keeps answering.`
                 : business.cancel_at_period_end && renews
-                  ? `Cancelled. Jo keeps working until ${renews}.`
+                  ? `Cancelled. ${business.agent_name || "Jo"} keeps working until ${renews}.`
                   : renews
                     ? `Renews on ${renews}.`
                     : "Active.")}

@@ -74,7 +74,7 @@ export async function saveGeneral(_prev: ActionResult | null, form: FormData): P
       Object.assign(update, { home_postcode: ok ? found.postcode : pc, home_lat: ok ? found.lat : null, home_lng: ok ? found.lng : null });
     }
   } else {
-    return { ok: false, error: g.work_mode !== "premises" ? "Add your base postcode so Jo knows which areas you cover." : "Add your business postcode." };
+    return { ok: false, error: g.work_mode !== "premises" ? `Add your base postcode so ${business.agent_name || "Jo"} knows which areas you cover.` : "Add your business postcode." };
   }
   if (g.work_mode !== "premises" && g.travel_radius_miles < 1) return { ok: false, error: "Set how far you'll travel (at least 1 mile)." };
   const { error } = await supabase.from("businesses").update(update).eq("id", business.id);
@@ -230,7 +230,7 @@ export async function addTimeOff(_prev: ActionResult | null, form: FormData): Pr
   });
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app/settings/hours");
-  return { ok: true, message: "Time off added. Jo won't offer those days." };
+  return { ok: true, message: `Time off added. ${business.agent_name || "Jo"} won't offer those days.` };
 }
 
 export async function removeTimeOff(id: string): Promise<ActionResult> {

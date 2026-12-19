@@ -9,10 +9,10 @@ const TABS = [
   { href: "/app/settings/automations", label: "Automations" },
   { href: "/app/settings/whatsapp", label: "WhatsApp" },
   { href: "/app/settings/billing", label: "Plan & billing" },
-  { href: "/app/try", label: "Practise with Jo" },
+  { href: "/app/try", label: "Practise with {name}" },
 ];
 
-export function SettingsTabs() {
+export function SettingsTabs({ assistant = "Jo" }: { assistant?: string }) {
   const path = usePathname();
   return (
     <nav className="mb-6 flex flex-wrap gap-2" aria-label="Settings">
@@ -25,7 +25,7 @@ export function SettingsTabs() {
             aria-current={on ? "page" : undefined}
             className={on ? "btn-navy px-3 py-1.5" : "btn-secondary px-3 py-1.5"}
           >
-            {t.label}
+            {t.label.replace("{name}", assistant)}
           </Link>
         );
       })}
