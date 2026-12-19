@@ -25,13 +25,13 @@ const Invite = z
     display_name: z.string().trim().min(1, "Add their first name.").max(40),
     email: z.string().trim().toLowerCase().max(200).optional().default(""),
     phone: z.string().trim().max(20).optional().default(""),
-    send_via: z.enum(["email", "text", "both"]).optional().default("both"),
+    send_via: z.enum(["whatsapp", "text", "email"]).optional().default("whatsapp"),
   })
   .refine((v) => v.email || v.phone, { message: "Add their mobile or their email, so we can send the invite." })
   .refine((v) => !v.email || z.string().email().safeParse(v.email).success, { message: "That email address doesn't look right." })
   .refine((v) => !v.phone || waDigits(v.phone), { message: "That mobile number doesn't look right. Try 07… or +44…" });
 
-export type InviteResult = { ok: true; link: string; emailed: boolean; texted: boolean; whatsapp: string } | { ok: false; error: string };
+export type InviteResult = { ok: true; link: string; emailed: boolean; texted: boolean; whatsapp: string; via: "whatsapp" | "text" | "email" } | { ok: false; error: string };
 
 export async function inviteMember(_prev: InviteResult | null, form: FormData): Promise<InviteResult> {
   const { business, userId, email: myEmail } = await requireTeamOwner();
@@ -61,12 +61,12 @@ export async function inviteMember(_prev: InviteResult | null, form: FormData): 
   const link = `${env.appUrl()}/join/${token}`;
   const inviter = business.owner_name || business.name;
   const [emailed, texted] = await Promise.all([
-    email && send_via !== "text" ? emailInvite(email, business.name, inviter, link, myEmail) : Promise.resolve(false),
-    phone && send_via !== "email" ? sendSms(phone, `Hi ${display_name}, ${inviter} has invited you to join ${business.name} on BoshUp! It's free for you. Join here: ${link}`) : Promise.resolve(false),
+    email && send_via === "email" ? emailInvite(email, business.name, inviter, link, myEmail) : Promise.resolve(false),
+    phone && send_via === "text" ? sendSms(phone, `Hi ${display_name}, ${inviter} has invited you to join ${business.name} on BoshUp! It's free for you. Join here: ${link}`) : Promise.resolve(false),
   ]);
   const text = `Hi ${display_name}, it's ${inviter}. I've added you to my team on BoshUp! so I can pass you jobs. It's free for you. Join here: ${link}`;
   revalidatePath("/app/settings/team");
-  return { ok: true, link, emailed, texted, whatsapp: `https://wa.me/${digits ?? ""}?text=${encodeURIComponent(text)}` };
+  return { ok: true, link, emailed, texted, via: send_via, whatsapp: `https://wa.me/${digits ?? ""}?text=${encodeURIComponent(text)}` };
 }
 
 export async function revokeInvite(id: string): Promise<ActionResult> {
@@ -168,8 +168,10 @@ const Outside = z
     sub_phone: z.string().trim().max(20).optional().default(""),
     sub_email: z.string().trim().toLowerCase().max(200).optional().default(""),
     handoff_note: z.string().trim().max(500).optional().default(""),
+    send_via: z.enum(["whatsapp", "text", "email"]).optional().default("whatsapp"),
   })
   .refine((v) => v.sub_phone || v.sub_email, { message: "Add their mobile or their email, so we can send them the job." })
+  .refine((v) => (v.send_via === "email" ? v.sub_email : v.sub_phone), { message: "Add their details for the way you chose to send it." })
   .refine((v) => !v.sub_phone || waDigits(v.sub_phone), { message: "That mobile number doesn't look right. Try 07… or +44…" })
   .refine((v) => !v.sub_email || z.string().email().safeParse(v.sub_email).success, { message: "That email address doesn't look right." });
 
@@ -180,12 +182,12 @@ export type PassResult = { ok: true; sentVia: ("whatsapp" | "text" | "email")[];
  * away: by email, and on WhatsApp from the business's own number once it's
  * connected. If neither could go, the owner gets a ready-made WhatsApp message.
  */
-export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string }): Promise<PassResult> {
+export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string; send_via?: "whatsapp" | "text" | "email" }): Promise<PassResult> {
   const { business, email: myEmail } = await requireTeamOwner();
   if (!hasTeam(business)) return { ok: false, error: "Passing jobs on comes with the Growth plan." };
   const parsed = Outside.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const { sub_name, sub_phone, sub_email, handoff_note } = parsed.data;
+  const { sub_name, sub_phone, sub_email, handoff_note, send_via } = parsed.data;
   const { db, booking } = await loadBooking(id, business.id);
   if (!booking) return { ok: false, error: "That booking has gone." };
   const token = newToken();
@@ -201,16 +203,15 @@ export async function passToOutside(id: string, input: { sub_name: string; sub_p
   const job = booking.services?.name ?? "Job";
   const when = whenText(booking.starts_at, business.timezone);
   const askedBy = business.owner_name && business.owner_name !== business.name ? `${business.owner_name} at ${business.name}` : business.name;
-  const [wa, mail] = await Promise.all([
-    digits ? sendJobOfferWhatsApp(db, business.id, `+${digits}`, [sub_name, askedBy, `${job}, ${when}`, link]) : Promise.resolve(false),
-    sub_email ? emailJobOffer(sub_email, { subName: sub_name, from, businessName: business.name, job, when, link, note: handoff_note || null, replyTo: myEmail }) : Promise.resolve(false),
-  ]);
-  // Not on WhatsApp yet: a text message instead, when texts are set up.
-  const sms = digits && !wa ? await sendSms(`+${digits}`, `Hi ${sub_name}, ${askedBy} would like to pass you a job: ${job}, ${when}. See it and say yes or no: ${link}`) : false;
+  // Sent the way the owner chose. WhatsApp goes from the business number once
+  // it's connected; until then the owner sends it from their own WhatsApp.
+  const wa = send_via === "whatsapp" && digits ? await sendJobOfferWhatsApp(db, business.id, `+${digits}`, [sub_name, askedBy, `${job}, ${when}`, link]) : false;
+  const sms = send_via === "text" && digits ? await sendSms(`+${digits}`, `Hi ${sub_name}, ${askedBy} would like to pass you a job: ${job}, ${when}. See it and say yes or no: ${link}`) : false;
+  const mail = send_via === "email" && sub_email ? await emailJobOffer(sub_email, { subName: sub_name, from, businessName: business.name, job, when, link, note: handoff_note || null, replyTo: myEmail }) : false;
   const sentVia = [...(wa ? (["whatsapp"] as const) : []), ...(sms ? (["text"] as const) : []), ...(mail ? (["email"] as const) : [])];
   if (sentVia.length) await db.from("bookings").update({ handoff_sent_via: sentVia.join(",") }).eq("id", id);
   revalidatePath("/app", "layout");
-  // Not sent on WhatsApp but we have their number: a ready-made message as well.
+  // Not sent automatically but we have their number: a ready-made WhatsApp message.
   const text = `Hi ${sub_name}, it's ${from}. Can you take this job for me? ${job}, ${when}. Details and a yes/no button here: ${link}`;
-  return { ok: true, sentVia, link, whatsapp: digits && !wa ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null };
+  return { ok: true, sentVia, link, whatsapp: digits && !sentVia.length ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null };
 }

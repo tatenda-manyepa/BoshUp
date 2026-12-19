@@ -1,16 +1,35 @@
 "use client";
 import { useState, useTransition } from "react";
+import { finishWhatsAppTab, openWhatsAppTab, pickVia, SendVia, type Via } from "@/components/send-via";
 import { assignBooking, passToOutside } from "../team-actions";
 
 type Member = { id: string; name: string };
 
 /** Pass a job to a team member or someone outside BoshUp!, or take it back. */
-export function PassOn({ id, members, invited = [], current, isPassed }: { id: string; members: Member[]; invited?: string[]; current: string | null; isPassed: boolean }) {
+export function PassOn({
+  id,
+  members,
+  invited = [],
+  current,
+  isPassed,
+  smsOn = false,
+  waConnected = false,
+}: {
+  id: string;
+  members: Member[];
+  invited?: string[];
+  current: string | null;
+  isPassed: boolean;
+  smsOn?: boolean;
+  waConnected?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [outside, setOutside] = useState(false);
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string; wa?: string | null } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; wa?: string | null; link?: string } | null>(null);
+  const [viaPick, setViaPick] = useState<Via>("whatsapp");
   const [sub, setSub] = useState({ sub_name: "", sub_phone: "", sub_email: "", handoff_note: "" });
+  const via = pickVia(viaPick, sub.sub_phone, sub.sub_email, smsOn);
   const canSend = Boolean(sub.sub_name.trim() && (sub.sub_phone.trim() || sub.sub_email.trim()));
 
   const assign = (memberId: string | null) =>
@@ -20,19 +39,31 @@ export function PassOn({ id, members, invited = [], current, isPassed }: { id: s
       if (r.ok) setOpen(false);
     });
 
-  const sendOutside = () =>
+  const sendOutside = () => {
+    // WhatsApp from your own phone until the business number is connected.
+    const tab = via === "whatsapp" && !waConnected ? openWhatsAppTab() : null;
     start(async () => {
-      const r = await passToOutside(id, sub);
-      if (!r.ok) return setMsg({ ok: false, text: r.error });
+      const r = await passToOutside(id, { ...sub, send_via: via });
+      if (!r.ok) {
+        finishWhatsAppTab(tab, null);
+        return setMsg({ ok: false, text: r.error });
+      }
       const words = { whatsapp: "on WhatsApp", text: "by text", email: "by email" } as const;
-      const via = r.sentVia.map((v) => words[v]).join(" and ");
-      const text = via
-        ? `Sent to ${sub.sub_name} ${via}. You'll get an alert when they say yes or no.${r.whatsapp ? " You can also send it on WhatsApp yourself:" : ""}`
-        : `Saved. We couldn't send it automatically yet, so send ${sub.sub_name} the job yourself:`;
-      setMsg({ ok: true, text, wa: r.whatsapp });
+      const sentAs = r.sentVia.map((v) => words[v]).join(" and ");
+      if (sentAs) {
+        finishWhatsAppTab(tab, null);
+        setMsg({ ok: true, text: `Sent to ${sub.sub_name} ${sentAs}. You'll get an alert when they say yes or no.` });
+      } else if (r.whatsapp) {
+        finishWhatsAppTab(tab, r.whatsapp);
+        setMsg({ ok: true, text: `WhatsApp is open with the message ready. Press send there. You'll get an alert when ${sub.sub_name} says yes or no. Didn't open?`, wa: r.whatsapp });
+      } else {
+        finishWhatsAppTab(tab, null);
+        setMsg({ ok: true, text: `Saved, but we couldn't send it. Copy this link and send it to ${sub.sub_name}:`, link: r.link });
+      }
       setOpen(false);
       setOutside(false);
     });
+  };
 
   return (
     <div className="relative">
@@ -52,9 +83,10 @@ export function PassOn({ id, members, invited = [], current, isPassed }: { id: s
           {msg.wa && (
             <>
               {" "}
-              <a className="font-semibold underline" href={msg.wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
+              <a className="font-semibold underline" href={msg.wa} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>
             </>
           )}
+          {msg.link && <code className="mt-1 block break-all rounded-lg bg-white px-2 py-1 text-[11px] text-ink">{msg.link}</code>}
         </p>
       )}
       {open && (
@@ -93,13 +125,14 @@ export function PassOn({ id, members, invited = [], current, isPassed }: { id: s
               <input className="input" placeholder="Their name" value={sub.sub_name} onChange={(e) => setSub({ ...sub, sub_name: e.target.value })} maxLength={60} />
               <input className="input" placeholder="Their mobile (for WhatsApp)" type="tel" inputMode="tel" autoComplete="off" value={sub.sub_phone} onChange={(e) => setSub({ ...sub, sub_phone: e.target.value })} maxLength={20} />
               <input className="input" placeholder="Their email" type="email" inputMode="email" autoComplete="off" value={sub.sub_email} onChange={(e) => setSub({ ...sub, sub_email: e.target.value })} maxLength={200} />
-              <p className="-mt-1 text-xs text-muted">Add their mobile, their email or both. We send them the job.</p>
+              <p className="-mt-1 text-xs text-muted">Add their mobile, their email or both.</p>
+              <SendVia phone={sub.sub_phone} email={sub.sub_email} smsOn={smsOn} value={via} onChange={setViaPick} small />
               <textarea className="input" rows={2} placeholder="Note for them (optional)" value={sub.handoff_note} onChange={(e) => setSub({ ...sub, handoff_note: e.target.value })} maxLength={500} />
               <p className="text-xs text-muted">They get the job details and a yes/no button. The customer&apos;s contact details show only once they say yes.</p>
               <div className="flex justify-between gap-2">
                 <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setOutside(false)}>Back</button>
                 <button type="button" className="btn-primary px-3 py-1.5 text-xs" disabled={pending || !canSend} onClick={sendOutside}>
-                  {pending ? "Sending…" : "Send it to them"}
+                  {pending ? "Sending…" : via === "whatsapp" ? "Send on WhatsApp" : via === "text" ? "Send by text" : "Send by email"}
                 </button>
               </div>
             </div>
