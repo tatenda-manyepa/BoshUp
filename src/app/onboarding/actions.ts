@@ -14,8 +14,14 @@ const Setup = z.object({
   businessType: z.string().min(1),
   trade: z.string().trim().min(2, "Tell us what you do.").max(60),
   tradeIsNew: z.boolean().default(false),
+  // Other trades they do too, e.g. a plumber who also does hair.
+  extraTrades: z
+    .array(z.object({ name: z.string().trim().min(2).max(60), isNew: z.boolean().default(false) }))
+    .max(3)
+    .default([]),
   workMode: z.enum(["mobile", "premises", "both"]),
-  businessName: z.string().trim().min(2, "Add your business name.").max(80),
+  // Optional: freelancers and sole traders without a trading name use their own name.
+  businessName: z.string().trim().max(80).optional().default(""),
   ownerName: z.string().trim().min(1, "Add your first name.").max(60),
   ownerMobile: z.string().trim().max(20).optional().default(""),
   legalType: z.enum(["sole_trader", "partnership", "limited"]),
@@ -31,7 +37,7 @@ const Setup = z.object({
         price_from_pence: z.number().int().min(0).nullable(),
         price_note: z.string().max(60).nullable().optional(),
         deposit_pence: z.number().int().min(0),
-        questions: z.array(z.string().max(160)).max(10),
+        questions: z.array(z.string().trim().max(160, "Keep each question under 160 characters.")).max(10, "Up to 10 questions per service."),
       }),
     )
     .min(1, "Add at least one service."),
@@ -79,6 +85,10 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
     if (!companyCanTrade(company.status)) return { error: `Companies House lists ${company.name} as ${company.status.replace(/-/g, " ")}, so it can't be used to sign up.` };
   }
   const words = tradeDefaults(s.businessType);
+  if (s.businessName.length === 1) return { error: "That business name looks too short. Leave it blank if you work under your own name." };
+  const businessName = s.businessName || s.ownerName;
+  // Every trade they do, e.g. "Plumber & Hairdresser". BoshUp! uses it to describe the business.
+  const trades = [s.trade, ...s.extraTrades.map((t) => t.name)].filter((t, i, all) => all.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i);
   if (s.hours.some((h) => h.end <= h.start)) return { error: "Each day's finish time must be after its start time." };
 
   // Every business gives a real UK postcode: it's checked against Royal Mail's list via postcodes.io.
@@ -100,9 +110,9 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
     .from("businesses")
     .insert({
       owner_id: userId,
-      name: s.businessName,
+      name: businessName,
       business_type: s.businessType,
-      trade: s.trade,
+      trade: trades.join(" & "),
       work_mode: s.workMode,
       owner_name: s.ownerName,
       owner_mobile: ownerMobile,
@@ -151,9 +161,10 @@ export async function completeSetup(input: SetupInput): Promise<{ error: string 
   ]);
   if (svc.error || hrs.error) return { error: `Saved your business but not everything else: ${svc.error?.message ?? hrs.error?.message}` };
 
-  // A trade we don't list yet: count it so it can be approved for everyone.
-  if (s.tradeIsNew) {
-    const { error: tradeError } = await db.rpc("record_trade_suggestion", { p_name: s.trade, p_business: business.id });
+  // Trades we don't list yet: count them so they can be approved for everyone.
+  const newTrades = [...(s.tradeIsNew ? [s.trade] : []), ...s.extraTrades.filter((t) => t.isNew).map((t) => t.name)];
+  for (const name of newTrades) {
+    const { error: tradeError } = await db.rpc("record_trade_suggestion", { p_name: name, p_business: business.id });
     if (tradeError) console.error("record_trade_suggestion failed", tradeError.message);
   }
 

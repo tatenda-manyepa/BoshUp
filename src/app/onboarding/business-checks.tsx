@@ -6,7 +6,7 @@ import { checkMobileCode, findCompanies, sendMobileCode } from "./actions";
 export type LegalType = "sole_trader" | "partnership" | "limited";
 
 const LEGAL: { id: LegalType; label: string; hint: string }[] = [
-  { id: "sole_trader", label: "Sole trader", hint: "Just me, self-employed" },
+  { id: "sole_trader", label: "Sole trader or freelancer", hint: "Just me, self-employed" },
   { id: "partnership", label: "Partnership", hint: "Two or more of us" },
   { id: "limited", label: "Limited company", hint: "Registered at Companies House" },
 ];

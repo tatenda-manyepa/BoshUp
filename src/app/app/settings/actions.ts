@@ -15,7 +15,7 @@ const General = z.object({
   owner_name: z.string().trim().max(60).optional(),
   owner_mobile: z.string().trim().max(20).optional(),
   home_postcode: z.string().trim().max(10).optional(),
-  trade: z.string().trim().max(60).optional(),
+  trade: z.string().trim().max(200).optional(),
   work_mode: z.enum(["mobile", "premises", "both"]),
   travel_radius_miles: num(0, 200),
   buffer_minutes: num(0, 240),

@@ -6,7 +6,9 @@ import { BusinessChecks, type ChecksState } from "./business-checks";
 import { TradePicker } from "./trade-picker";
 import { checkPostcode, completeSetup, type SetupInput } from "./actions";
 
-type ServiceDraft = SetupInput["services"][number];
+/** A service on the Services step. `trade` only labels it when they do more than one trade. */
+type ServiceDraft = SetupInput["services"][number] & { trade?: string };
+type ExtraTrade = { name: string; isNew: boolean };
 type DayDraft = { weekday: number; on: boolean; start: string; end: string };
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -27,14 +29,17 @@ const CUSTOM_KINDS = [
   { template: "appointment_general", label: "Health, fitness or lessons", hint: "Sessions, classes, consultations" },
 ];
 
-function servicesFrom(t: BusinessTemplate): ServiceDraft[] {
+const MAX_QUESTIONS = 10;
+
+function servicesFrom(t: BusinessTemplate, trade?: string): ServiceDraft[] {
   return t.services.map((s) => ({
+    trade,
     name: s.name,
     duration_minutes: s.duration_minutes,
     price_from_pence: s.price_from_pence ?? null,
     price_note: s.price_note ?? null,
     deposit_pence: s.deposit_pence ?? 0,
-    questions: s.questions,
+    questions: [...s.questions],
   }));
 }
 
@@ -63,6 +68,11 @@ export function Wizard({
   const [trade, setTrade] = useState("");
   const [tradeIsNew, setTradeIsNew] = useState(false);
   const [customTrade, setCustomTrade] = useState<string | null>(null);
+  // Other trades they do as well (e.g. a plumber who also cuts hair).
+  const [extraTradeList, setExtraTradeList] = useState<ExtraTrade[]>([]);
+  const [addingTrade, setAddingTrade] = useState(false);
+  const [customExtra, setCustomExtra] = useState<string | null>(null);
+  const [tradeNote, setTradeNote] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [ownerName, setOwnerName] = useState(defaultName);
   const [checks, setChecks] = useState<ChecksState>({ ownerMobile: "", mobileVerified: false, legalType: "sole_trader", companyNumber: "", company: null });
@@ -87,9 +97,54 @@ export function Wizard({
     setTrade(tradeName);
     setTradeIsNew(isNew);
     setWorkMode(t.mobile ? "mobile" : "premises");
-    setServices(servicesFrom(t));
+    setServices(servicesFrom(t, tradeName));
     setDays(hoursFrom(t));
+    setExtraTradeList([]);
     setStep(1);
+  }
+
+  /** Adds another trade's starter services under the ones they already have. */
+  function pickExtraTrade(name: string, picked: Trade | null) {
+    if (!picked) return setCustomExtra(name);
+    addExtraTrade(picked.template, picked.name, false);
+  }
+
+  function addExtraTrade(templateId: string, tradeName: string, isNew: boolean) {
+    const key = tradeName.trim().toLowerCase();
+    setAddingTrade(false);
+    setCustomExtra(null);
+    if (key === trade.trim().toLowerCase() || extraTradeList.some((t) => t.name.toLowerCase() === key)) return;
+    const t = getTemplate(templateId);
+    setExtraTradeList((l) => [...l, { name: tradeName, isNew }]);
+    setServices((list) => {
+      const have = new Set(list.map((s) => s.name.trim().toLowerCase()));
+      return [...list, ...servicesFrom(t, tradeName).filter((s) => !have.has(s.name.toLowerCase()))];
+    });
+    // One trade travels and the other doesn't: they now work in both ways.
+    const travels = workMode !== "premises";
+    if (workMode !== "both" && travels !== t.mobile) {
+      setWorkMode("both");
+      setTradeNote(`We've set "Where do you work?" to Both, so BoshUp! asks each customer whether they'll come to you or want a visit. You can change it on step 2.`);
+    } else {
+      setTradeNote(null);
+    }
+  }
+
+  function removeExtraTrade(name: string) {
+    setExtraTradeList((l) => l.filter((t) => t.name !== name));
+    setServices((l) => l.filter((s) => s.trade !== name));
+  }
+
+  function updateQuestion(i: number, q: number, text: string) {
+    setServices((list) => list.map((s, j) => (j === i ? { ...s, questions: s.questions.map((x, k) => (k === q ? text : x)) } : s)));
+  }
+
+  function addQuestion(i: number) {
+    setServices((list) => list.map((s, j) => (j === i && s.questions.length < MAX_QUESTIONS ? { ...s, questions: [...s.questions, ""] } : s)));
+  }
+
+  function removeQuestion(i: number, q: number) {
+    setServices((list) => list.map((s, j) => (j === i ? { ...s, questions: s.questions.filter((_, k) => k !== q) } : s)));
   }
 
   function updateService(i: number, patch: Partial<ServiceDraft>) {
@@ -98,8 +153,8 @@ export function Wizard({
 
   function canContinue(): string | null {
     if (step === 1) {
-      if (businessName.trim().length < 2) return "Add your business name.";
       if (!ownerName.trim()) return "Add your first name.";
+      if (businessName.trim().length === 1) return "That business name looks too short. Leave it blank if you work under your own name.";
       if (!postcode.trim()) return mobile ? "Add the postcode you work from." : "Add your business postcode.";
     }
     if (step === 2) {
@@ -136,6 +191,7 @@ export function Wizard({
         businessType: type?.id ?? "other",
         trade,
         tradeIsNew,
+        extraTrades: extraTradeList,
         workMode,
         businessName,
         ownerName,
@@ -145,7 +201,16 @@ export function Wizard({
         postcode,
         travelRadiusMiles: radius,
         bookingMode,
-        services: services.filter((s) => s.name.trim()),
+        services: services
+          .filter((s) => s.name.trim())
+          .map((s) => ({
+            name: s.name,
+            duration_minutes: s.duration_minutes,
+            price_from_pence: s.price_from_pence,
+            price_note: s.price_note,
+            deposit_pence: s.deposit_pence,
+            questions: s.questions.map((q) => q.trim()).filter(Boolean),
+          })),
         hours: days.filter((d) => d.on).map(({ weekday, start, end }) => ({ weekday, start, end })),
       });
       if (result?.error) setError(result.error);
@@ -196,8 +261,13 @@ export function Wizard({
           <div className="space-y-4">
             <h2 className="h1 text-2xl">About you</h2>
             <div>
-              <label className="label" htmlFor="bn">Business name</label>
+              <label className="label" htmlFor="bn">
+                Business name <span className="font-normal text-muted">(optional)</span>
+              </label>
               <input id="bn" className="input" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Dave's Plumbing" />
+              <p className="hint">
+                Freelancer, or no trading name yet? Leave it blank and BoshUp! uses your name: &quot;Hi, I&apos;m BoshUp!, {ownerName.trim() || "your"}{ownerName.trim() ? "'s" : ""} AI assistant&quot;. You can add a name later in Settings.
+              </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
@@ -244,10 +314,13 @@ export function Wizard({
         {step === 3 && (
           <div>
             <h2 className="h1 text-2xl">Your services</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">BoshUp! only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted.</p>
+            <p className="mb-4 mt-1 text-sm text-muted">
+              BoshUp! only quotes what&apos;s here. Leave the price blank if it&apos;s always quoted. Under each service, set what BoshUp! asks your customers before it books them in.
+            </p>
             <div className="space-y-3">
               {services.map((s, i) => (
                 <div key={i} className="rounded-xl border border-line p-3">
+                  {extraTradeList.length > 0 && s.trade && <span className="chip mb-2 inline-block bg-sun-50 text-xs text-amber-900">{s.trade}</span>}
                   <div className="flex gap-2">
                     <input className="input font-medium" value={s.name} onChange={(e) => updateService(i, { name: e.target.value })} aria-label="Service name" />
                     <button type="button" className="btn-secondary px-3" onClick={() => setServices((l) => l.filter((_, j) => j !== i))} aria-label={`Remove ${s.name}`}>
@@ -274,9 +347,33 @@ export function Wizard({
                       <input className="input mt-1" type="number" min={0} value={s.deposit_pence / 100} onChange={(e) => updateService(i, { deposit_pence: Math.round(Number(e.target.value || 0) * 100) })} />
                     </label>
                   </div>
-                  {s.questions.length > 0 && (
-                    <p className="mt-2 text-xs text-muted">BoshUp! asks: {s.questions.join(" · ")}</p>
-                  )}
+                  <fieldset className="mt-3 rounded-xl bg-canvas p-3">
+                    <legend className="sr-only">Questions for {s.name}</legend>
+                    <p className="text-xs font-semibold text-ink">BoshUp! asks your customer</p>
+                    <div className="mt-2 space-y-2">
+                      {s.questions.map((q, k) => (
+                        <div key={k} className="flex gap-2">
+                          <input
+                            className="input py-2 text-sm"
+                            value={q}
+                            maxLength={160}
+                            onChange={(e) => updateQuestion(i, k, e.target.value)}
+                            placeholder="e.g. What's the address?"
+                            aria-label={`${s.name} question ${k + 1}`}
+                          />
+                          <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => removeQuestion(i, k)} aria-label={`Remove question ${k + 1} from ${s.name}`}>
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                      {s.questions.length === 0 && <p className="text-xs text-muted">Nothing yet. BoshUp! only asks for the customer&apos;s name.</p>}
+                    </div>
+                    {s.questions.length < MAX_QUESTIONS && (
+                      <button type="button" className="link mt-2 text-sm" onClick={() => addQuestion(i)}>
+                        + Add a question
+                      </button>
+                    )}
+                  </fieldset>
                   {s.price_from_pence != null && (
                     <p className="mt-1 text-xs text-muted">Shown as {s.price_from_pence === 0 ? "free" : `from ${formatPence(s.price_from_pence)}`}{s.price_note ? ` (${s.price_note})` : ""}</p>
                   )}
@@ -290,6 +387,55 @@ export function Wizard({
             >
               + Add a service
             </button>
+
+            <div className="mt-6 border-t border-line pt-5">
+              <p className="text-sm font-semibold">Do you do another trade as well?</p>
+              <p className="hint mt-0.5">For example a plumber who also does hair. BoshUp! adds that trade&apos;s services here and books both from one WhatsApp number.</p>
+              {extraTradeList.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <span className="chip bg-brand-700 text-white">{trade}</span>
+                  {extraTradeList.map((t) => (
+                    <span key={t.name} className="chip flex items-center gap-1.5 bg-sun-50 text-amber-900 ring-1 ring-sun-500/50">
+                      {t.name}
+                      <button type="button" onClick={() => removeExtraTrade(t.name)} aria-label={`Remove ${t.name} and its services`} className="leading-none">
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {tradeNote && <p className="mt-3 rounded-xl bg-sun-50 px-3 py-2 text-sm text-amber-900">{tradeNote}</p>}
+              {addingTrade ? (
+                <div className="mt-3 animate-rise">
+                  {customExtra == null ? (
+                    <TradePicker extra={extraTrades} onPick={pickExtraTrade} />
+                  ) : (
+                    <div>
+                      <p className="text-sm">
+                        <span className="font-semibold">&ldquo;{customExtra}&rdquo;</span> is new to us. Which is it most like?
+                      </p>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {CUSTOM_KINDS.map((k) => (
+                          <button key={k.template} type="button" onClick={() => addExtraTrade(k.template, customExtra, true)} className="choice">
+                            <span className="font-semibold">{k.label}</span>
+                            <span className="block text-muted">{k.hint}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <button type="button" className="link mt-3 text-sm" onClick={() => { setAddingTrade(false); setCustomExtra(null); }}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                extraTradeList.length < 3 && (
+                  <button type="button" className="btn-secondary mt-3" onClick={() => setAddingTrade(true)}>
+                    + Add another trade
+                  </button>
+                )
+              )}
+            </div>
           </div>
         )}
 
