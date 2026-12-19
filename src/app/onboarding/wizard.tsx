@@ -1,6 +1,6 @@
 "use client";
-import { AssistantAvatar, AvatarPicker } from "@/components/assistant-avatar";
-import { AVATARS, DEFAULT_AVATAR } from "@/lib/avatars";
+import { DEFAULT_AVATAR } from "@/lib/avatars";
+import { AssistantStep } from "./assistant-step";
 import { useState, useTransition } from "react";
 import { formatPence, getTemplate, type BusinessTemplate } from "@/lib/templates";
 import type { Trade } from "@/lib/trades";
@@ -498,27 +498,14 @@ export function Wizard({
 
         {step === 5 && (
           <div>
-            <h2 className="h1 text-2xl">Choose your assistant</h2>
-            <p className="mt-1 text-sm text-muted">They answer your customers on WhatsApp and help you in the app. Change this any time in Settings.</p>
-            <div className="mt-4 flex items-end gap-4">
-              <AssistantAvatar avatar={agentAvatar} name={agentName} className="h-16 w-16 text-2xl" />
-              <label className="flex-1 text-sm">
-                Their name
-                <input className="input mt-1" value={agentName} maxLength={20} onChange={(e) => setAgentName(e.target.value)} />
-              </label>
-            </div>
-            <div className="mt-4">
-              <AvatarPicker
-                value={agentAvatar}
-                name={agentName}
-                onChange={(id, suggested) => {
-                  const current = AVATARS.find((a) => a.id === agentAvatar)?.suggestedName;
-                  if (id !== "initial" && (!agentName.trim() || agentName.trim() === current)) setAgentName(suggested);
-                  setAgentAvatar(id);
-                }}
-              />
-              <p className="hint mt-2">Only you see the face, in the app. Customers see your WhatsApp profile photo.</p>
-            </div>
+            <AssistantStep
+              name={agentName}
+              avatar={agentAvatar}
+              onChange={({ name, avatar }) => {
+                setAgentName(name);
+                setAgentAvatar(avatar);
+              }}
+            />
 
             <h2 className="h1 mt-8 text-2xl">How should {agentName.trim() || "Jo"} book?</h2>
             <div className="mt-4 grid gap-3">
