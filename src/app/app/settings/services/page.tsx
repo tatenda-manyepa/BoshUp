@@ -14,7 +14,8 @@ export const metadata: Metadata = { title: "Services" };
 
 export default async function ServicesPage({ searchParams }: PageProps<"/app/settings/services">) {
   const { supabase, business } = await requireBusiness();
-  const { stripe: stripeParam } = await searchParams;
+  const { stripe: stripeParam, why } = await searchParams;
+  const stripeWhy = typeof why === "string" ? why.slice(0, 300) : "";
   const { data } = await supabase.from("services").select("*").eq("business_id", business.id).eq("active", true).order("sort").order("created_at");
   const services = (data ?? []) as Service[];
   const an = business.agent_name || "Jo";
@@ -53,7 +54,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/set
             <p className="mt-1 text-sm text-muted">
               Connect your own Stripe account and {an} will send customers a link to pay the deposit when they book. Payments go straight to you, and you pay Stripe&apos;s usual card fees. BoshUp! takes nothing and never holds your money.
             </p>
-            {stripeParam === "error" && <div className="mt-3"><Notice tone="error">Stripe didn&apos;t open. Try again in a moment.</Notice></div>}
+            {stripeParam === "error" && <div className="mt-3"><Notice tone="error">Stripe didn&apos;t open. Try again in a moment.{stripeWhy ? ` Stripe said: ${stripeWhy}` : ""}</Notice></div>}
             {connect && !connect.charges_enabled && (
               <div className="mt-3">
                 <Notice tone="warning">{connect.details_submitted ? "Stripe is checking your details. Deposits switch on once it's done." : "Your Stripe set-up isn't finished yet."}</Notice>

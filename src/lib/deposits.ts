@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { access, isSuspended, type BillingFields } from "@/lib/plans";
-import { stripe } from "@/lib/stripe";
+import { stripe, stripeV2 } from "@/lib/stripe";
 import type { Business } from "@/lib/types";
 
 /**
@@ -25,27 +25,25 @@ export async function connectAccountFor(db: SupabaseClient, businessId: string):
   return data;
 }
 
+/** What we ask Stripe for when creating a trader's account (Accounts v2). */
+export function newAccountRequest(business: Pick<Business, "id" | "name">, email: string) {
+  return {
+    ...(email ? { contact_email: email } : {}),
+    display_name: business.name,
+    identity: { country: "GB" },
+    // Their own full Stripe dashboard; Stripe takes its fees from them and covers losses.
+    dashboard: "full",
+    defaults: { responsibilities: { fees_collector: "stripe", losses_collector: "stripe" } },
+    configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+    metadata: { business_id: business.id },
+  };
+}
+
 /** The trader's Stripe account, created the first time (UK, their own full Stripe dashboard). */
 async function ensureAccount(db: SupabaseClient, business: Business, email: string): Promise<string> {
   const existing = await connectAccountFor(db, business.id);
   if (existing) return existing.account_id;
-  const account = await stripe(
-    "POST",
-    "accounts",
-    {
-      country: "GB",
-      email: email || undefined,
-      business_profile: { name: business.name },
-      controller: {
-        stripe_dashboard: { type: "full" },
-        fees: { payer: "account" },
-        losses: { payments: "stripe" },
-      },
-      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-      metadata: { business_id: business.id },
-    },
-    `connect-account-${business.id}`,
-  );
+  const account = await stripeV2<{ id: string }>("POST", "core/accounts", newAccountRequest(business, email), `connect-account-v2-${business.id}`);
   await db.from("stripe_connect_accounts").insert({ business_id: business.id, account_id: account.id });
   return account.id;
 }
@@ -54,16 +52,23 @@ async function ensureAccount(db: SupabaseClient, business: Business, email: stri
 export async function onboardingLink(db: SupabaseClient, business: Business, email: string): Promise<string> {
   const accountId = await ensureAccount(db, business, email);
   const base = `${env.appUrl()}/app/settings/services`;
-  const link = await stripe<{ url: string }>("POST", "account_links", {
-    account: accountId,
-    type: "account_onboarding",
-    refresh_url: `${base}?stripe=retry`,
-    return_url: `${base}?stripe=done`,
-  });
-  return link.url;
+  const refresh_url = `${base}?stripe=retry`;
+  const return_url = `${base}?stripe=done`;
+  try {
+    const link = await stripeV2<{ url: string }>("POST", "core/account_links", {
+      account: accountId,
+      use_case: { type: "account_onboarding", account_onboarding: { refresh_url, return_url } },
+    });
+    return link.url;
+  } catch (err) {
+    // Accounts made the old way (v1, sandbox testing) still use the v1 link.
+    console.warn("v2 account link failed, trying v1", err);
+    const link = await stripe<{ url: string }>("POST", "account_links", { account: accountId, type: "account_onboarding", refresh_url, return_url });
+    return link.url;
+  }
 }
 
-/** Ask Stripe whether the account can take payments yet, and remember it. */
+/** Ask Stripe whether the account can take payments yet, and remember it. (v1 read works for v2 accounts too.) */
 export async function refreshAccount(db: SupabaseClient, businessId: string): Promise<ConnectRow | null> {
   const row = await connectAccountFor(db, businessId);
   if (!row) return null;

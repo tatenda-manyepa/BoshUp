@@ -16,7 +16,8 @@ export async function connectStripe(): Promise<void> {
     url = await onboardingLink(createAdminClient(), business, email);
   } catch (err) {
     console.error("Stripe Connect link failed", err);
-    redirect("/app/settings/services?stripe=error");
+    const why = err instanceof Error ? err.message.slice(0, 300) : "";
+    redirect(`/app/settings/services?stripe=error${why ? `&why=${encodeURIComponent(why)}` : ""}`);
   }
   redirect(url);
 }

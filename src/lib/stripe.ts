@@ -12,7 +12,11 @@ import { planForSubscription, planFromLookupKey, PLANS, priceLookupKey, type Pai
 
 type StripeObject = Record<string, unknown> & { id: string };
 
-export class StripeError extends Error {}
+export class StripeError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
 
 /** Stripe's form encoding: nested objects and arrays become a[b][0]=… */
 function encode(params: Record<string, unknown>, prefix = "", out = new URLSearchParams()) {
@@ -47,6 +51,32 @@ export async function stripe<T = StripeObject>(method: "GET" | "POST", path: str
   });
   const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } } & T;
   if (!res.ok || json.error) throw new StripeError(json.error?.message ?? `Stripe error ${res.status}`);
+  return json;
+}
+
+/** The API version for Stripe's v2 endpoints (Accounts v2). v2 calls must name one. */
+export const STRIPE_V2_VERSION = "2026-12-16.endive";
+
+/**
+ * Stripe's v2 API (JSON in and out), used for connected accounts.
+ * GET params go in the query string, arrays as include[0]=…
+ */
+export async function stripeV2<T = StripeObject>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
+  const query = method === "GET" ? encode(params) : null;
+  const url = `https://api.stripe.com/v2/${path}${query && query.size ? `?${query}` : ""}`;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${env.stripeSecretKey()}`,
+      "Stripe-Version": STRIPE_V2_VERSION,
+      ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+    },
+    body: method === "POST" ? JSON.stringify(params) : undefined,
+    signal: AbortSignal.timeout(20_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: string } } & T;
+  if (!res.ok || json.error) throw new StripeError(json.error?.message ?? `Stripe error ${res.status}`, json.error?.code);
   return json;
 }
 
