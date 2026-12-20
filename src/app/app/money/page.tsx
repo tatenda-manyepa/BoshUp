@@ -5,10 +5,16 @@ import { Empty, PageHeader } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
 import { fmtDay } from "@/lib/format";
 import { moneySummary, poundsText, type MoneyBooking, type Total } from "@/lib/money";
-import { hasOwnerJo, planName } from "@/lib/plans";
+import { hasAdvisors, hasOwnerJo, planName } from "@/lib/plans";
+import { loadInsights } from "@/lib/advisors/run";
+import { plainNote } from "@/lib/advisors/insights";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { AdvisorCard } from "./advisors";
 import { formatPence } from "@/lib/templates";
 import { owedPence, poundsExact, receivedBetween, type PaidJob } from "@/lib/payment-rules";
 import { GetPaid } from "../get-paid";
+import { env } from "@/lib/env";
+import { stripeFigures, type StripeFigures } from "@/lib/stripe-figures";
 
 export const metadata: Metadata = { title: "Money" };
 
@@ -48,13 +54,28 @@ export default async function MoneyPage() {
   const [{ data: paidRows }, { data: owedRows }, { data: stripeAcct }] = await Promise.all([
     supabase.from("bookings").select(paySelect).eq("business_id", business.id).neq("source", "test").or(`paid_at.gte."${since}",deposit_paid_at.gte."${since}"`).limit(2000).returns<PayRow[]>(),
     supabase.from("bookings").select(paySelect).eq("business_id", business.id).eq("payment_status", "requested").order("payment_requested_at").limit(100).returns<PayRow[]>(),
-    supabase.from("stripe_connect_accounts").select("charges_enabled").eq("business_id", business.id).maybeSingle<{ charges_enabled: boolean }>(),
+    supabase.from("stripe_connect_accounts").select("account_id, charges_enabled").eq("business_id", business.id).maybeSingle<{ account_id: string; charges_enabled: boolean }>(),
   ]);
   const monthStart = DateTime.now().setZone(tz).startOf("month");
   const inThisMonth = receivedBetween(paidRows ?? [], monthStart.toJSDate(), monthStart.plus({ months: 1 }).toJSDate());
   const inLastMonth = receivedBetween(paidRows ?? [], monthStart.minus({ months: 1 }).toJSDate(), monthStart.toJSDate());
   const owed = (owedRows ?? []).filter((b) => owedPence(b) > 0);
   const owedTotal = owed.reduce((sum, b) => sum + owedPence(b), 0);
+  // Straight from the trader's own Stripe account (read only). Hidden if Stripe can't be reached.
+  const fromStripe: StripeFigures | null =
+    stripeAcct?.account_id && stripeAcct.charges_enabled && env.stripeConfigured()
+      ? await stripeFigures(stripeAcct.account_id, monthStart.toJSDate()).catch((err) => {
+          console.error("Stripe figures failed", err);
+          return null;
+        })
+      : null;
+  // The Books (Penny) and The Gaffer (Frank), on Growth: figures worked out in code from the business's own data.
+  const advisors = hasAdvisors(business)
+    ? await loadInsights(createAdminClient(), business).catch((err) => {
+        console.error("Advisor insights failed", err);
+        return null;
+      })
+    : null;
   const recent = rows.filter((b) => b.status === "completed" && b.source !== "test").slice(0, 8);
   const multiTrade = /&|,/.test(business.trade ?? "") || new Set(rows.map((r) => r.services?.trade).filter(Boolean)).size > 1;
   const anyUnpriced = [s.thisWeek, s.thisMonth, s.lastMonth, s.bookedAhead].some((t) => t.unpriced > 0);
@@ -97,6 +118,82 @@ export default async function MoneyPage() {
         )}
         <p className="mt-2 text-xs text-muted">Card payments land in your own Stripe account. Tap <strong>Job done</strong> on Today or in the Diary and your assistant sends the customer a payment link.</p>
       </section>
+
+      {advisors ? (
+        <section className="mt-8">
+          <h2 className="h2 mb-1">Your advisors</h2>
+          <p className="mb-3 text-sm text-muted">The Books (Penny) watches your money and The Gaffer (Frank) helps you grow. They only suggest: nothing happens until you tap.</p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {(["penny", "gaffer"] as const).map((a) => (
+              <AdvisorCard key={a} advisor={a} note={advisors.notes[a] ?? null} fallback={plainNote(a, advisors.figures, advisors.suggestions)} suggestions={advisors.suggestions.filter((x) => x.advisor === a)} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="mt-8">
+          <div className="card flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-display text-lg font-bold">Meet The Books and The Gaffer</p>
+              <p className="text-sm text-muted">Penny and Frank, your money and growth advisors, spot unpaid jobs, underpriced services and quiet days, and suggest what to do. Included with Growth.</p>
+            </div>
+            <Link href="/app/settings/billing" className="btn-secondary px-3 py-1.5">See Growth</Link>
+          </div>
+        </section>
+      )}
+
+      {fromStripe && (
+        <section className="mt-8">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <h2 className="h2">Your Stripe account</h2>
+            <a className="link text-sm" href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer">Open Stripe</a>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="card">
+              <p className="text-sm font-medium text-muted">Ready to pay out</p>
+              <p className="mt-1 font-display text-2xl font-extrabold tracking-[-0.03em]">{poundsExact(fromStripe.available)}</p>
+              <p className="mt-1 text-xs text-muted">{poundsExact(fromStripe.pending)} still on its way from card payments</p>
+            </div>
+            <div className="card">
+              <p className="text-sm font-medium text-muted">Next payout to your bank</p>
+              {fromStripe.nextPayout ? (
+                <>
+                  <p className="mt-1 font-display text-2xl font-extrabold tracking-[-0.03em]">{poundsExact(fromStripe.nextPayout.amount)}</p>
+                  <p className="mt-1 text-xs text-muted">Arrives {fmtDay(fromStripe.nextPayout.arrives, tz)}</p>
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-muted">None scheduled yet</p>
+              )}
+            </div>
+            <div className="card">
+              <p className="text-sm font-medium text-muted">Card payments this month</p>
+              <p className="mt-1 font-display text-2xl font-extrabold tracking-[-0.03em]">{poundsExact(fromStripe.month.gross)}</p>
+              <p className="mt-1 text-xs text-muted">{fromStripe.month.payments} payment{fromStripe.month.payments === 1 ? "" : "s"}{fromStripe.month.refunds ? `, ${poundsExact(fromStripe.month.refunds)} refunded` : ""}</p>
+            </div>
+            <div className="card">
+              <p className="text-sm font-medium text-muted">Stripe fees this month</p>
+              <p className="mt-1 font-display text-2xl font-extrabold tracking-[-0.03em]">{poundsExact(fromStripe.month.fees)}</p>
+              <p className="mt-1 text-xs text-muted">Paid to Stripe. BoshUp! takes nothing.</p>
+            </div>
+          </div>
+          {fromStripe.recent.length > 0 && (
+            <div className="card mt-4 divide-y divide-line p-0">
+              {fromStripe.recent.map((t) => (
+                <div key={t.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-semibold">{t.kind === "payment" ? "Card payment" : t.kind === "refund" ? "Refund" : t.kind === "payout" ? "Payout to your bank" : "Stripe"}</span>
+                    <span className="block truncate text-muted">{fmtDay(t.at, tz)}{t.description ? ` · ${t.description}` : ""}</span>
+                  </span>
+                  <span className={`whitespace-nowrap font-display font-bold ${t.amount < 0 ? "text-muted" : ""}`}>
+                    {t.amount < 0 ? "−" : ""}
+                    {poundsExact(Math.abs(t.amount))}
+                    {t.fee > 0 && <span className="block text-right text-xs font-normal text-muted">fee {poundsExact(t.fee)}</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <h2 className="h2 mb-3 mt-8">What your jobs are worth</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

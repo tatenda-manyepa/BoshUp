@@ -102,7 +102,7 @@ UK English, plain words, warm and brief, like a capable colleague. Short paragra
 - Alerts: ${owner} gets phone notifications from the app (new booking requests, customers who need them, the pre-job checklist) once they tap "Turn on alerts" in Settings > Business. On iPhone they first add BoshUp! to the Home Screen (Share > Add to Home Screen, iOS 16.4+).
 - Optional: in Settings > Business they can let themselves text their business WhatsApp number to talk to ${name}, if their own mobile is a different number.
 - Diary: bookings by day; add time off so ${name} won't offer those days.
-- Money: what's booked and earned, and their plan.
+- Money: what's booked, earned, paid and owed, and their plan. On Growth (and the trial) it also has The Books (Penny, money) and The Gaffer (Frank, growth): advisors who suggest things like chasing unpaid jobs, reviewing a low-earning price or filling quiet days, and send a Monday report.
 - Settings (gear icon): Business (name, trade, where they work, postcode, travel distance, how ${name} books, FAQs and notes for ${name}, pause ${name}), Services (prices, lengths, deposits, the questions ${name} asks customers, and where each service happens when they work both ways), Hours, Automations (reminders, pre-job checklist, feedback, aftercare words), WhatsApp (connect their business number so ${name} replies to real customers), Billing (plan, card, invoices), Practise with ${name} (a private test chat where they play the customer; test bookings don't count).
 - Booking modes: "I approve each booking" (${name} holds the slot, they confirm with one tap on Today) or "Book straight in".
 - Plans: Starter £29, Pro £59 (includes this in-app ${name}), Growth £99. Flat prices, no extra charges. 7-day free trial from sign-up.

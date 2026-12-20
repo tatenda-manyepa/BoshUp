@@ -36,7 +36,7 @@ export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string
     name: "Growth",
     pence: 9900,
     tagline: "Owners with a team or subcontractors",
-    features: ["Everything in Pro", "Pass jobs to other tradespeople", "Combined dashboard", "The most voice minutes"],
+    features: ["Everything in Pro", "The Books and The Gaffer, your money and growth advisors", "Pass jobs to other tradespeople", "Combined dashboard", "The most voice minutes"],
   },
 ];
 
@@ -115,6 +115,13 @@ export function hasOwnerJo(b: BillingFields, now = new Date()): boolean {
   if (isSuspended(b)) return false;
   const a = access(b, now);
   return a.state === "trial" || (a.state === "paid" && a.plan !== "starter");
+}
+
+/** Penny and the Gaffer, the advisors, come with Growth (and the free trial, so everyone can see them). */
+export function hasAdvisors(b: BillingFields, now = new Date()): boolean {
+  if (isSuspended(b)) return false;
+  const a = access(b, now);
+  return a.state === "trial" || (a.state === "paid" && a.plan === "growth");
 }
 
 /** The plan a Stripe subscription status leaves the business on. */

@@ -227,3 +227,30 @@ export function paymentShareLink(phone: string | null, words: { customerName: st
   if (!digits) return null;
   return `https://wa.me/${digits}?text=${encodeURIComponent(paymentRequestText(words))}`;
 }
+
+/**
+ * Penny's "Send them a reminder", after the owner taps it: a friendly reminder to every
+ * customer who still owes, unless they had one in the last day.
+ */
+export async function chaseUnpaid(db: SupabaseClient, business: Business, now = new Date()): Promise<{ sent: number; manual: number }> {
+  const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
+  const { data, error } = await db
+    .from("bookings")
+    .select(JOB_SELECT)
+    .eq("business_id", business.id)
+    .eq("payment_status", "requested")
+    .lte("payment_requested_at", dayAgo)
+    .limit(50)
+    .returns<JobRow[]>();
+  if (error) throw new Error(`Loading unpaid jobs failed: ${error.message}`);
+  let sent = 0;
+  let manual = 0;
+  for (const job of data ?? []) {
+    if (!job.payment_token || !job.amount_due_pence) continue;
+    if (job.payment_reminded_at && job.payment_reminded_at > dayAgo) continue;
+    await db.from("bookings").update({ payment_reminded_at: now.toISOString() }).eq("id", job.id);
+    if ((await sendLink(db, business, job, job.amount_due_pence, true)) === "sent") sent++;
+    else manual++;
+  }
+  return { sent, manual };
+}

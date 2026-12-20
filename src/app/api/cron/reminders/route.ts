@@ -4,6 +4,7 @@ import { syncCalendars } from "@/lib/google-calendar";
 import { sendDueChecklists, sendDueFollowups } from "@/lib/job-messages";
 import { sendDuePaymentReminders } from "@/lib/job-payments";
 import { sendDueReminders } from "@/lib/reminders";
+import { sendMondayReports } from "@/lib/advisors/run";
 import { sendDueSubReminders } from "@/lib/handoff-messages";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * Called every 15 minutes by the Supabase scheduled job (see migration 0004):
  * day-before reminders, the owner's pre-job checklist, after-job follow-ups
- * Google Calendar sync and reminders for unpaid jobs.
+ * Google Calendar sync, reminders for unpaid jobs, and the advisors' Monday report.
  */
 export async function POST(request: Request) {
   const secret = env.cronSecret();
@@ -28,13 +29,14 @@ export async function POST(request: Request) {
       return { error: String(err instanceof Error ? err.message : err) };
     }
   };
-  const [reminders, checklists, followups, jobReminders, calendars, payments] = await Promise.all([
+  const [reminders, checklists, followups, jobReminders, calendars, payments, advisors] = await Promise.all([
     settle("reminders", () => sendDueReminders(db)),
     settle("checklists", () => sendDueChecklists(db)),
     settle("followups", () => sendDueFollowups(db)),
     settle("job_reminders", () => sendDueSubReminders(db)),
     settle("calendars", () => syncCalendars(db)),
     settle("payments", () => sendDuePaymentReminders(db)),
+    settle("advisors", () => sendMondayReports(db)),
   ]);
-  return NextResponse.json({ reminders, checklists, followups, jobReminders, calendars, payments });
+  return NextResponse.json({ reminders, checklists, followups, jobReminders, calendars, payments, advisors });
 }
