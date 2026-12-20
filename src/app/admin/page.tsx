@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/safety/admin";
 import { reasonLabel } from "@/lib/safety/reports";
 import { access, planName } from "@/lib/plans";
 import type { Business } from "@/lib/types";
-import { flipSwitch, updateReport } from "./actions";
+import { flipSwitch, reviewFlag, updateReport } from "./actions";
 
 export const metadata: Metadata = { title: "Admin · Trust and safety", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -23,6 +23,16 @@ type Report = {
   reporter_contact: string | null;
   status: "new" | "reviewing" | "actioned" | "closed";
   admin_notes: string | null;
+  created_at: string;
+};
+type Flag = {
+  id: string;
+  business_id: string;
+  conversation_id: string | null;
+  source: "owner" | "fact_check";
+  message_body: string | null;
+  note: string | null;
+  status: "new" | "fixed" | "dismissed";
   created_at: string;
 };
 type Account = { business_id: string; display_phone: string | null; verified_name: string | null; status: string };
@@ -47,6 +57,20 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     .limit(100)
     .returns<Report[]>();
   const reports = reportRows ?? [];
+
+  const { data: flagRows } = await db
+    .from("ai_flags")
+    .select("id, business_id, conversation_id, source, message_body, note, status, created_at")
+    .order("created_at", { ascending: false })
+    .limit(50)
+    .returns<Flag[]>();
+  const flags = flagRows ?? [];
+  const flagBusinessIds = [...new Set(flags.map((f) => f.business_id))];
+  const { data: flagBusinesses } = flagBusinessIds.length
+    ? await db.from("businesses").select("id, name").in("id", flagBusinessIds).returns<{ id: string; name: string }[]>()
+    : { data: [] as { id: string; name: string }[] };
+  const flagNames = new Map((flagBusinesses ?? []).map((b) => [b.id, b.name]));
+  const newFlags = flags.filter((f) => f.status === "new");
   const open = reports.filter((r) => r.status === "new" || r.status === "reviewing");
 
   // Businesses: a search, or everyone who's been reported or switched off, plus the newest sign-ups.
@@ -92,6 +116,40 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       </p>
 
       <section className="mt-8">
+        <h2 className="h2 mb-1">AI answers to check {newFlags.length > 0 && <span className="chip ml-2 bg-red-100 text-red-700">{newFlags.length} new</span>}</h2>
+        <p className="mb-3 max-w-2xl text-sm text-muted">
+          Replies an owner marked <strong>Wrong answer</strong>, and replies the fact check stopped before they reached a customer. Use them to improve the assistant&apos;s instructions and the tricky-chat tests, then mark them fixed.
+        </p>
+        {flags.length === 0 ? (
+          <Notice>Nothing flagged yet.</Notice>
+        ) : (
+          <div className="space-y-3">
+            {flags.map((f) => (
+              <details key={f.id} open={f.status === "new"} className="card p-5">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
+                  <FlagStatus status={f.status} />
+                  <span className="font-semibold text-ink">{f.source === "owner" ? "Owner flagged" : "Fact check"}</span>
+                  <span className="text-sm text-muted">{flagNames.get(f.business_id) ?? "Business"} · {when(f.created_at)}</span>
+                </summary>
+                <div className="mt-4 grid gap-5 md:grid-cols-[1.4fr_1fr]">
+                  <div className="space-y-2 text-sm">
+                    {f.message_body && <p className="whitespace-pre-wrap rounded-xl bg-brand-50 p-3 text-ink">{f.message_body}</p>}
+                    {f.note && <p><span className="text-muted">{f.source === "owner" ? "Owner said:" : "Found:"}</span> {f.note}</p>}
+                    <p className="font-mono text-xs text-muted/80">Business {f.business_id}{f.conversation_id ? ` · chat ${f.conversation_id}` : ""}</p>
+                  </div>
+                  <div className="flex flex-wrap items-start gap-2">
+                    {f.status !== "fixed" && <FlagAction id={f.id} status="fixed" label="Fixed" />}
+                    {f.status !== "dismissed" && <FlagAction id={f.id} status="dismissed" label="Not a problem" />}
+                    {f.status !== "new" && <FlagAction id={f.id} status="new" label="Reopen" />}
+                  </div>
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mt-10">
         <h2 className="h2 mb-3">Reports {open.length > 0 && <span className="chip ml-2 bg-red-100 text-red-700">{open.length} open</span>}</h2>
         {reports.length === 0 ? (
           <Notice>No reports yet. The public form is at /report.</Notice>
@@ -216,6 +274,25 @@ function ReportStatus({ status }: { status: Report["status"] }) {
     closed: ["Closed", "bg-gray-100 text-gray-600"],
   }[status];
   return <span className={`chip ${s[1]}`}>{s[0]}</span>;
+}
+
+function FlagStatus({ status }: { status: Flag["status"] }) {
+  const s = {
+    new: ["New", "bg-red-100 text-red-700"],
+    fixed: ["Fixed", "bg-emerald-100 text-emerald-800"],
+    dismissed: ["Not a problem", "bg-gray-100 text-gray-600"],
+  }[status];
+  return <span className={`chip ${s[1]}`}>{s[0]}</span>;
+}
+
+function FlagAction({ id, status, label }: { id: string; status: Flag["status"]; label: string }) {
+  return (
+    <form action={reviewFlag}>
+      <input type="hidden" name="flag_id" value={id} />
+      <input type="hidden" name="status" value={status} />
+      <SubmitButton pendingText="Saving…" className="btn-secondary">{label}</SubmitButton>
+    </form>
+  );
 }
 
 function SwitchButton(props: { businessId: string; action: "whatsapp_off" | "whatsapp_on" | "suspend" | "reinstate"; label: string; reportId?: string; reason?: string; danger?: boolean; askReason?: boolean }) {

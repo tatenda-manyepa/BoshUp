@@ -9,6 +9,7 @@ import { fmtDayTime, fmtTime } from "@/lib/format";
 import type { Conversation, Customer, Message } from "@/lib/types";
 import { storedMedia } from "@/lib/media";
 import { Composer } from "./composer";
+import { FlagButton } from "../flag-button";
 import { captionFrom, MediaBubble } from "./media";
 
 export const metadata: Metadata = { title: "Chat" };
@@ -18,7 +19,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
   const { supabase, business } = await requireBusiness();
   const { data: conversation } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle<Conversation>();
   if (!conversation) notFound();
-  const [{ data: customer }, { data: messages }, { data: bookings }] = await Promise.all([
+  const [{ data: customer }, { data: messages }, { data: bookings }, { data: flags }] = await Promise.all([
     supabase.from("customers").select("*").eq("id", conversation.customer_id).maybeSingle<Customer>(),
     supabase.from("messages").select("*").eq("conversation_id", id).order("created_at").returns<Message[]>(),
     supabase
@@ -27,7 +28,9 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
       .eq("conversation_id", id)
       .order("starts_at", { ascending: false })
       .returns<{ id: string; starts_at: string; status: string; services: { name: string } | null }[]>(),
+    supabase.from("ai_flags").select("message_id").eq("conversation_id", id).eq("source", "owner").returns<{ message_id: string | null }[]>(),
   ]);
+  const flagged = new Set((flags ?? []).map((f) => f.message_id));
   const tz = business.timezone;
 
   return (
@@ -71,6 +74,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
                     {m.author === "agent" ? `${business.agent_name || "Jo"} · ` : m.author === "owner" ? "You · " : ""}
                     {fmtTime(m.created_at, tz)}
                   </p>
+                  {m.author === "agent" && <FlagButton messageId={m.id} flagged={flagged.has(m.id)} />}
                 </div>
               </div>
             );

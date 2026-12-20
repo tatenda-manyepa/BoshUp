@@ -11,6 +11,7 @@ import { buildSystemPrompt, buildTurnContext, type PendingFeedback } from "./pro
 import { slotLabel } from "@/lib/availability";
 import { automationsFor } from "@/lib/trade-defaults";
 import { TOOLS, runTool, type ToolContext } from "./tools";
+import { factCheck } from "./fact-check";
 
 const MAX_STEPS = 6;
 const HISTORY_LIMIT = 40;
@@ -77,41 +78,75 @@ export async function runAgent(
     { type: "text", text: buildTurnContext(now, ctx.business.timezone, customer, await pendingFeedback(db, ctx, customer.id, now)) },
   ];
 
-  let reply = "";
-  for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await create({
-      model: env.anthropicModel(),
-      max_tokens: 700,
-      system,
-      tools: TOOLS,
-      messages,
-    });
+  // Everything a reply may rely on, for the fact check: instructions, the chat, and tool results.
+  const sources: string[] = [...system.map((b) => b.text), ...history.map((m) => m.body ?? "")];
+  const ask = async (maxSteps: number): Promise<string> => {
+    for (let step = 0; step < maxSteps; step++) {
+      const response = await create({
+        model: env.anthropicModel(),
+        max_tokens: 700,
+        system,
+        tools: TOOLS,
+        messages,
+      });
 
-    const text = response.content
-      .filter((c): c is Anthropic.TextBlock => c.type === "text")
-      .map((c) => c.text)
-      .join("\n")
-      .trim();
+      const text = response.content
+        .filter((c): c is Anthropic.TextBlock => c.type === "text")
+        .map((c) => c.text)
+        .join("\n")
+        .trim();
 
-    if (response.stop_reason !== "tool_use") {
-      reply = text;
-      break;
-    }
+      if (response.stop_reason !== "tool_use") return text;
 
-    messages.push({ role: "assistant", content: response.content });
-    const results: Anthropic.ToolResultBlockParam[] = [];
-    for (const block of response.content) {
-      if (block.type !== "tool_use") continue;
-      let result: Record<string, unknown>;
-      try {
-        result = await runTool(toolCtx, block.name, (block.input ?? {}) as Record<string, unknown>);
-      } catch (err) {
-        console.error(`Tool ${block.name} failed`, err);
-        result = { ok: false, reason: "internal_error", message: "Something went wrong. Apologise and hand over to the owner." };
+      messages.push({ role: "assistant", content: response.content });
+      const results: Anthropic.ToolResultBlockParam[] = [];
+      for (const block of response.content) {
+        if (block.type !== "tool_use") continue;
+        let result: Record<string, unknown>;
+        try {
+          result = await runTool(toolCtx, block.name, (block.input ?? {}) as Record<string, unknown>);
+        } catch (err) {
+          console.error(`Tool ${block.name} failed`, err);
+          result = { ok: false, reason: "internal_error", message: "Something went wrong. Apologise and hand over to the owner." };
+        }
+        const json = JSON.stringify(result);
+        sources.push(json);
+        results.push({ type: "tool_result", tool_use_id: block.id, content: json });
       }
-      results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(result) });
+      messages.push({ role: "user", content: results });
     }
-    messages.push({ role: "user", content: results });
+    return "";
+  };
+
+  let reply = await ask(MAX_STEPS);
+
+  // Fact check: a price, time or date that doesn't come from real data gets one chance to be fixed.
+  let problems = reply ? factCheck(reply, sources, now) : [];
+  if (problems.length) {
+    console.warn("Fact check: reply corrected", conversation.id, problems);
+    const firstTry = reply;
+    toolCtx.actions.push(`fact_check:${problems.length}`);
+    messages.push({ role: "assistant", content: reply });
+    messages.push({
+      role: "user",
+      content: `[BoshUp! check, not from the customer] Your reply wasn't sent because ${problems.join("; ")}. Write the reply again using only prices from your services list or a tool result, and only times that check_availability returned. If you're not sure, use a tool or hand over to ${ctx.business.owner_name || "the owner"}. Reply with the corrected message only.`,
+    });
+    reply = await ask(3);
+    const stillWrong = reply ? factCheck(reply, sources, now) : [];
+    // Kept for KAI-TEQ's review, so the instructions can be improved.
+    await db
+      .from("ai_flags")
+      .insert({ business_id: ctx.business.id, conversation_id: conversation.id, source: "fact_check", message_body: firstTry.slice(0, 2000), note: `${stillWrong.length ? "Blocked" : "Fixed"}: ${problems.join("; ")}`.slice(0, 1000) })
+      .then(({ error }) => error && console.warn("Fact check not recorded", error.message));
+    problems = stillWrong;
+    if (problems.length) {
+      console.warn("Fact check: reply blocked", conversation.id, problems);
+      toolCtx.actions.push("fact_check:blocked");
+      reply = `Let me check that with ${ctx.business.owner_name || "the owner"} so I give you the right answer. They'll be in touch shortly.`;
+      if (!toolCtx.actions.some((a) => a.startsWith("hand_over_to_owner"))) {
+        await runTool(toolCtx, "hand_over_to_owner", { reason: "other", summary: `${ctx.business.agent_name || "Jo"} wasn't sure of the facts (${problems.join("; ")}). Please reply to the customer.` }).catch(() => undefined);
+      }
+    }
   }
 
   if (!reply) {

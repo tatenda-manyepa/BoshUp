@@ -29,6 +29,7 @@ export default function TermsPage() {
           <li>BoshUp! is a software tool that answers your WhatsApp messages and manages your bookings. It is not a marketplace, and we don&apos;t vouch for, employ or recommend any business that uses it.</li>
           <li>You are responsible for your work, your prices and how you treat your customers.</li>
           <li>We never hold your customers&apos; money. Any deposit or payment goes straight to you.</li>
+          <li>BoshUp!&apos;s assistants use AI, which can make mistakes. Keep your details accurate, check your chats, and treat job tips and business insights as general information, not professional advice.</li>
           <li>Fraud and dishonesty are banned. If we suspect them, we can switch off BoshUp! on your WhatsApp and suspend your account straight away.</li>
         </ul>
       </div>
@@ -140,29 +141,42 @@ export default function TermsPage() {
           <p>KAI-TEQ owns BoshUp! and everything in it. We give you a non-exclusive, non-transferable right to use it for your business while your account is open. You keep ownership of your content (your business details, services and messages), and give us permission to use it only to run and improve BoshUp! for you.</p>
         </Section>
 
-        <Section id="availability" n={13} title="Availability and changes">
+        <Section id="ai" n={13} title="AI assistants and their answers">
+          <p>BoshUp!&apos;s assistants (the one that answers your customers, the one that helps you in the app, and any advisors on your plan) use artificial intelligence. AI can get things wrong, even with the checks we build in. In particular:</p>
+          <ul>
+            <li>The customer assistant only knows what you tell it. Keep your services, prices, hours, area and notes accurate and up to date, and read your chats. You can take over any chat at any time, and you are responsible for what is agreed with your customers, including anything the assistant says on your behalf.</li>
+            <li>We check the assistant&apos;s replies for prices, times and dates that don&apos;t match your details, and stop or correct them. These checks reduce mistakes but can&apos;t catch every one. If you spot a wrong answer, tap <strong>Wrong answer?</strong> in the chat or email us, and put it right with your customer.</li>
+            <li>Job guidance (tools, parts, materials, steps or shops) is general information to help you prepare. It is not professional, safety, technical or regulatory advice. Always follow the manufacturer&apos;s instructions, the regulations that apply to your trade, and your own training and judgement. Never rely on it for work you aren&apos;t qualified or registered to do.</li>
+            <li>Business insights and suggestions (for example about your money, prices or growth) are worked out from your own data in BoshUp! and are for general information only. They are not financial, tax, investment, legal or accounting advice, and we are not regulated to give that. Assistants suggest; nothing changes until you approve it.</li>
+            <li>Never ask an assistant to do anything dangerous, unlawful or misleading.</li>
+          </ul>
+          <p>We keep a record of assistant replies and the checks run on them so we can investigate problems and improve BoshUp!. See the <Link href="/privacy">privacy policy</Link>.</p>
+        </Section>
+
+        <Section id="availability" n={14} title="Availability and changes">
           <p>We work hard to keep BoshUp! running, but we can&apos;t promise it will always be available, error-free or that it will win you bookings. We may change, add or remove features. If we make a change that significantly reduces what your paid plan includes, we&apos;ll tell you and you can cancel.</p>
         </Section>
 
-        <Section id="liability" n={14} title="Our liability to you">
+        <Section id="liability" n={15} title="Our liability to you">
           <p>Nothing in these terms limits our liability for death or personal injury caused by our negligence, for fraud, or for anything else the law doesn&apos;t allow us to limit.</p>
           <p>Otherwise:</p>
           <ul>
             <li>we are not liable for your work, your dealings with your customers, or anything your customers do;</li>
+            <li>we are not liable for decisions you make, or work you carry out, based on what an AI assistant says (see section 13), except to the extent the loss is caused by our own negligence or breach of these terms;</li>
             <li>we are not liable for loss of profit, revenue, business, bookings, goodwill or data, or for any indirect or consequential loss;</li>
             <li>our total liability to you in any 12 months is limited to the greater of the fees you paid us in those 12 months and £100.</li>
           </ul>
         </Section>
 
-        <Section id="indemnity" n={15} title="Your liability to us">
+        <Section id="indemnity" n={16} title="Your liability to us">
           <p>You will compensate KAI-TEQ for any claims, losses, fines and reasonable costs (including legal costs) we suffer because of your work, your dealings with your customers, the content you put into BoshUp!, or your breach of these terms or the law.</p>
         </Section>
 
-        <Section id="changes" n={16} title="Changes to these terms">
+        <Section id="changes" n={17} title="Changes to these terms">
           <p>We may update these terms. If a change matters, we&apos;ll email you at least 30 days before it takes effect, and you can cancel before then if you don&apos;t agree. We can make changes needed for legal, safety or security reasons sooner. The date at the top shows when they last changed.</p>
         </Section>
 
-        <Section id="general" n={17} title="General">
+        <Section id="general" n={18} title="General">
           <ul>
             <li>These terms are the whole agreement between you and us about BoshUp!.</li>
             <li>You can&apos;t transfer your rights under them without our written agreement. We may transfer ours to another company that takes over BoshUp!.</li>

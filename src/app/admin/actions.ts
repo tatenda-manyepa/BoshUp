@@ -52,3 +52,20 @@ export async function updateReport(form: FormData) {
   if (error) throw new Error(`Couldn't update the report: ${error.message}`);
   revalidatePath("/admin");
 }
+
+const FlagReview = z.object({
+  flag_id: z.string().uuid(),
+  status: z.enum(["new", "fixed", "dismissed"]),
+});
+
+/** An AI answer that was flagged: mark it fixed (instructions improved) or dismissed. */
+export async function reviewFlag(form: FormData) {
+  const { db } = await requireAdmin();
+  const input = FlagReview.parse(Object.fromEntries(form));
+  const { error } = await db
+    .from("ai_flags")
+    .update({ status: input.status, reviewed_at: input.status === "new" ? null : new Date().toISOString() })
+    .eq("id", input.flag_id);
+  if (error) throw new Error(`Couldn't update the flag: ${error.message}`);
+  revalidatePath("/admin");
+}

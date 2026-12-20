@@ -161,6 +161,25 @@ describe("BoshUp! agent", () => {
     expect(first.tools?.map((t) => (t as Anthropic.Tool).name)).toContain("book_appointment");
   });
 
+  it("fact check: a made-up price is sent back once and fixed", async () => {
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-fc1", body: "How much is a boiler service?" });
+    const claude = scripted([() => [text("It's £65.")], () => [text("A boiler service is £80 to £110.")]]);
+    const result = await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: claude.create });
+    expect(result.reply).toBe("A boiler service is £80 to £110.");
+    expect(result.actions).toContain("fact_check:1");
+    const correction = claude.calls[1].messages.at(-1)!;
+    expect(String(correction.content)).toContain("£65");
+  });
+
+  it("fact check: if it's still wrong, the owner takes over", async () => {
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-fc2", body: "Can you come at 7pm?" });
+    const claude = scripted([() => [text("Yes, 6pm is fine.")], () => [text("Sure, 6pm then.")]]);
+    const result = await runAgent(db, { conversationId: stored!.conversation.id, now: NOW, createMessage: claude.create });
+    expect(result.reply).toContain("Let me check that with Dave");
+    expect(result.actions).toContain("fact_check:blocked");
+    expect(result.actions.some((a) => a.startsWith("hand_over_to_owner"))).toBe(true);
+  });
+
   it("won't double-book: the next customer is offered a later time with a buffer", async () => {
     fake.table("bookings").push({ id: "existing", business_id: BIZ, starts_at: "2027-01-11T10:00:00.000Z", ends_at: "2027-01-11T11:00:00.000Z", status: "confirmed", lat: null, lng: null });
     const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: "test-session-2", body: "Boiler service please, M14 5RT" });

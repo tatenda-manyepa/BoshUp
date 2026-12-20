@@ -13,9 +13,15 @@ export type JoTurn = { role: "user" | "assistant"; body: string };
 type CreateMessage = (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>;
 
 let client: Anthropic | null = null;
-const defaultCreate: CreateMessage = (params) => {
+const defaultCreate: CreateMessage = async (params) => {
   client ??= new Anthropic({ apiKey: env.anthropicKey() });
-  return client.messages.create(params);
+  // If the model declines, the API retries on a suitable fallback model instead of failing.
+  const response = await client.beta.messages.create({
+    ...(params as Anthropic.Beta.MessageCreateParamsNonStreaming),
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+  });
+  return response as unknown as Anthropic.Message;
 };
 
 /** Jo's reply to the owner's latest message, given the chat so far (oldest first, ending with the owner's message). */
@@ -43,7 +49,8 @@ export async function runJo(
   ];
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await create({ model: env.anthropicModel(), max_tokens: 900, system, tools: JO_TOOLS, messages });
+    const response = await create({ model: env.joModel(), max_tokens: 2000, output_config: { effort: "low" }, system, tools: JO_TOOLS, messages });
+    if (response.stop_reason === "refusal") return "Sorry, I can't help with that one. For anything safety-critical, check with a qualified person or the manufacturer.";
     const text = response.content
       .filter((c): c is Anthropic.TextBlock => c.type === "text")
       .map((c) => c.text)

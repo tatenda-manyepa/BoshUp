@@ -265,6 +265,9 @@ export function JoPanel({ name = "Jo", avatar = "jo" }: { name?: string; avatar?
                   Send
                 </button>
               </form>
+              <p className="px-3 pb-3 text-[11px] leading-snug text-muted">
+                {name} is an AI assistant and can get things wrong. Check anything safety-critical with the manufacturer&apos;s instructions or a qualified person.
+              </p>
             </>
           )}
         </section>

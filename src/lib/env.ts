@@ -11,6 +11,8 @@ export const env = {
   appUrl: () => process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
   anthropicKey: () => required("ANTHROPIC_API_KEY"),
   anthropicModel: () => process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
+  /** The owner's assistant gives job guidance, so it gets the stronger model. */
+  joModel: () => process.env.JO_MODEL || "claude-opus-5-5",
   metaAppId: () => required("NEXT_PUBLIC_META_APP_ID"),
   metaAppSecret: () => required("META_APP_SECRET"),
   whatsappVerifyToken: () => required("WHATSAPP_VERIFY_TOKEN"),
