@@ -1,10 +1,12 @@
-import { after, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processWebhook } from "@/lib/whatsapp/inbound";
 import { verifySignature } from "@/lib/whatsapp/signature";
 
-// Replies take a few seconds (Claude + tools), so allow time after responding.
+// Replies take a few seconds (Claude + tools). We finish the reply before answering
+// Meta: Netlify stops the function as soon as the response is sent, so work left
+// for later (after()) was cut off. Meta retries are safe: repeats are ignored.
 export const maxDuration = 60;
 
 /** Meta calls this once when you save the webhook URL, to check the verify token. */
@@ -38,16 +40,13 @@ export async function POST(request: NextRequest) {
     .select("id")
     .single();
 
-  // Answer Meta straight away; do the slow work after the response is sent.
-  after(async () => {
-    try {
-      await processWebhook(db, payload as Parameters<typeof processWebhook>[1]);
-      if (event) await db.from("webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", event.id);
-    } catch (err) {
-      console.error("WhatsApp webhook processing failed", err);
-      if (event) await db.from("webhook_events").update({ error: String(err) }).eq("id", event.id);
-    }
-  });
+  try {
+    await processWebhook(db, payload as Parameters<typeof processWebhook>[1]);
+    if (event) await db.from("webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", event.id);
+  } catch (err) {
+    console.error("WhatsApp webhook processing failed", err);
+    if (event) await db.from("webhook_events").update({ error: String(err) }).eq("id", event.id);
+  }
 
   return new Response("OK", { status: 200 });
 }
