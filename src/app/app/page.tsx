@@ -10,6 +10,8 @@ import { AskJoButton } from "./jo-panel";
 import { PushSetup } from "./push-setup";
 import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
+import { GetPaid } from "./get-paid";
+import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -25,8 +27,15 @@ type BookingRow = {
   assigned_to?: string | null;
   sub_name?: string | null;
   handoff_status?: string | null;
+  deposit_status?: string | null;
+  deposit_pence?: number | null;
+  deposit_full?: boolean | null;
+  payment_status?: string | null;
+  amount_due_pence?: number | null;
+  paid_pence?: number | null;
+  payment_method?: string | null;
   customers: { name: string | null; phone: string | null } | null;
-  services: { name: string } | null;
+  services: { name: string; price_from_pence?: number | null; price_to_pence?: number | null; price_note?: string | null } | null;
 };
 
 export default async function TodayPage({ searchParams }: PageProps<"/app">) {
@@ -39,11 +48,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   const dayEnd = dayStart.endOf("day");
 
   const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, assigned_to, sub_name, handoff_status, customers(name, phone), services(name)";
+  const todaySelect = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)";
   const [pending, today, handovers, wa, recent] = await Promise.all([
     supabase.from("bookings").select(select).eq("business_id", business.id).eq("status", "pending").order("starts_at").returns<BookingRow[]>(),
     supabase
       .from("bookings")
-      .select(select)
+      .select(todaySelect)
       .eq("business_id", business.id)
       .in("status", ["confirmed", "completed", "no_show"])
       .gte("starts_at", dayStart.toUTC().toISO()!)
@@ -73,6 +83,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   // A team member's Today shows only the jobs passed to them.
   const todayJobs = (today.data ?? []).filter((b) => isOwner || b.assigned_to === userId);
 
+  const { data: stripeAcct } = isOwner ? await supabase.from("stripe_connect_accounts").select("charges_enabled").eq("business_id", business.id).maybeSingle<{ charges_enabled: boolean }>() : { data: null };
+  const stripeReady = Boolean(stripeAcct?.charges_enabled);
   const connected = wa.data?.status === "connected";
   const jo = hasOwnerJo(business);
   const aName = business.agent_name || "Jo";
@@ -184,7 +196,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
           {todayJobs.length ? (
             <div className="space-y-2">
               {todayJobs.map((b) => (
-                <div key={b.id} className="card flex items-center justify-between gap-3 py-4">
+                <div key={b.id} className="card flex flex-wrap items-center justify-between gap-3 py-4">
                   <div className="flex items-center gap-4">
                     <p className="w-[4.5rem] shrink-0 rounded-lg bg-brand-700 px-2 py-1 text-center font-display text-sm font-bold text-sun-500">{fmtTime(b.starts_at, tz)}</p>
                     <div>
@@ -207,7 +219,18 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                         Prep with {aName}
                       </AskJoButton>
                     )}
-                    {b.status === "confirmed" ? <DoneButtons id={b.id} /> : <StatusChip status={b.status} />}
+                    {b.status === "confirmed" ? <DoneButtons id={b.id} noShowOnly={isOwner && !(b.deposit_full && b.deposit_status === "paid")} /> : <StatusChip status={b.status} />}
+                    {isOwner && b.status !== "no_show" && (b.deposit_full && b.deposit_status === "paid" ? (
+                      <span className="chip bg-green-50 text-green-800">Paid in full</span>
+                    ) : (
+                      <GetPaid
+                        job={b}
+                        stripeReady={stripeReady}
+                        assistant={aName}
+                        autoSend={isFixedPrice(b.services)}
+                        suggested={suggestedAmount(b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)}
+                      />
+                    ))}
                   </div>
                 </div>
               ))}

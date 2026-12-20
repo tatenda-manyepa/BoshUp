@@ -27,11 +27,11 @@ export function ApproveButtons({ id }: { id: string }) {
   );
 }
 
-export function DoneButtons({ id }: { id: string }) {
+export function DoneButtons({ id, noShowOnly = false }: { id: string; noShowOnly?: boolean }) {
   const { pending, run } = useAction();
   return (
     <div className="flex gap-2">
-      <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => setBookingStatus(id, "completed"))}>Done</button>
+      {!noShowOnly && <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => setBookingStatus(id, "completed"))}>Done</button>}
       <button className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => setBookingStatus(id, "no_show"))}>No-show</button>
     </div>
   );
@@ -55,7 +55,7 @@ export function ResolveButton({ id }: { id: string }) {
   );
 }
 
-export function RefundButton({ id }: { id: string }) {
+export function RefundButton({ id, full = false }: { id: string; full?: boolean }) {
   const { pending, error, run } = useAction();
   return (
     <span className="flex flex-col items-end">
@@ -63,10 +63,10 @@ export function RefundButton({ id }: { id: string }) {
         className="text-xs font-medium text-muted hover:text-ink hover:underline"
         disabled={pending}
         onClick={() => {
-          if (confirm("Refund the deposit to the customer? It comes out of your Stripe balance.")) run(() => refundBookingDeposit(id));
+          if (confirm(`Refund the ${full ? "payment" : "deposit"} to the customer? It comes out of your Stripe balance.`)) run(() => refundBookingDeposit(id));
         }}
       >
-        Refund deposit
+        {full ? "Refund payment" : "Refund deposit"}
       </button>
       {error && <span className="text-xs text-red-700">{error}</span>}
     </span>

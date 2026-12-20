@@ -84,6 +84,8 @@ export type Service = {
   price_to_pence: number | null;
   price_note: string | null;
   deposit_pence: number;
+  /** Paid in full when booking: deposit_pence is then the whole price (migration 0017). */
+  pay_in_full?: boolean;
   questions: string[];
   /** Missing on rows from before migration 0007: treat as "any". */
   location?: ServiceLocation;
@@ -135,6 +137,13 @@ export type Booking = {
   lng: number | null;
   job_details: string | null;
   deposit_status: "none" | "requested" | "paid" | "refunded";
+  /** The upfront payment was the whole price (migration 0017). */
+  deposit_full?: boolean;
+  /** Getting paid after the job (migration 0017). */
+  payment_status?: "none" | "requested" | "paid";
+  amount_due_pence?: number | null;
+  paid_pence?: number | null;
+  payment_method?: string | null;
   conversation_id: string | null;
   created_at: string;
 };

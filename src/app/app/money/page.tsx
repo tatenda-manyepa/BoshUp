@@ -7,6 +7,8 @@ import { fmtDay } from "@/lib/format";
 import { moneySummary, poundsText, type MoneyBooking, type Total } from "@/lib/money";
 import { hasOwnerJo, planName } from "@/lib/plans";
 import { formatPence } from "@/lib/templates";
+import { owedPence, poundsExact, receivedBetween, type PaidJob } from "@/lib/payment-rules";
+import { GetPaid } from "../get-paid";
 
 export const metadata: Metadata = { title: "Money" };
 
@@ -39,14 +41,64 @@ export default async function MoneyPage() {
     .returns<Row[]>();
   const rows = data ?? [];
   const s = moneySummary(rows, tz);
+
+  // Money actually in, and what's still owed (from "Job done, get paid").
+  type PayRow = PaidJob & { id: string; starts_at: string; payment_status: string; payment_method: string | null; customers: { name: string | null } | null; services: { name: string } | null };
+  const paySelect = "id, starts_at, deposit_status, deposit_pence, deposit_paid_at, payment_status, amount_due_pence, paid_pence, paid_at, payment_method, customers(name), services(name)";
+  const [{ data: paidRows }, { data: owedRows }, { data: stripeAcct }] = await Promise.all([
+    supabase.from("bookings").select(paySelect).eq("business_id", business.id).neq("source", "test").or(`paid_at.gte."${since}",deposit_paid_at.gte."${since}"`).limit(2000).returns<PayRow[]>(),
+    supabase.from("bookings").select(paySelect).eq("business_id", business.id).eq("payment_status", "requested").order("payment_requested_at").limit(100).returns<PayRow[]>(),
+    supabase.from("stripe_connect_accounts").select("charges_enabled").eq("business_id", business.id).maybeSingle<{ charges_enabled: boolean }>(),
+  ]);
+  const monthStart = DateTime.now().setZone(tz).startOf("month");
+  const inThisMonth = receivedBetween(paidRows ?? [], monthStart.toJSDate(), monthStart.plus({ months: 1 }).toJSDate());
+  const inLastMonth = receivedBetween(paidRows ?? [], monthStart.minus({ months: 1 }).toJSDate(), monthStart.toJSDate());
+  const owed = (owedRows ?? []).filter((b) => owedPence(b) > 0);
+  const owedTotal = owed.reduce((sum, b) => sum + owedPence(b), 0);
   const recent = rows.filter((b) => b.status === "completed" && b.source !== "test").slice(0, 8);
   const multiTrade = /&|,/.test(business.trade ?? "") || new Set(rows.map((r) => r.services?.trade).filter(Boolean)).size > 1;
   const anyUnpriced = [s.thisWeek, s.thisMonth, s.lastMonth, s.bookedAhead].some((t) => t.unpriced > 0);
 
   return (
     <>
-      <PageHeader title="Money" subtitle="What your jobs are worth, from the prices in your services." />
+      <PageHeader title="Money" subtitle="What you've been paid, what's owed, and what your jobs are worth." />
 
+      <section>
+        <h2 className="h2 mb-3">Money in</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="card">
+            <p className="text-sm font-medium text-muted">Paid this month</p>
+            <p className="mt-1 font-display text-3xl font-extrabold tracking-[-0.04em] text-ink">{poundsExact(inThisMonth.pence)}</p>
+            <p className="mt-1 text-xs text-muted">{inThisMonth.payments} payment{inThisMonth.payments === 1 ? "" : "s"}, deposits included</p>
+          </div>
+          <div className="card">
+            <p className="text-sm font-medium text-muted">Paid last month</p>
+            <p className="mt-1 font-display text-3xl font-extrabold tracking-[-0.04em] text-ink">{poundsExact(inLastMonth.pence)}</p>
+            <p className="mt-1 text-xs text-muted">{inLastMonth.payments} payment{inLastMonth.payments === 1 ? "" : "s"}</p>
+          </div>
+          <div className={`card ${owedTotal ? "border-amber-200 bg-amber-50/40" : ""}`}>
+            <p className="text-sm font-medium text-muted">Still owed</p>
+            <p className="mt-1 font-display text-3xl font-extrabold tracking-[-0.04em] text-ink">{poundsExact(owedTotal)}</p>
+            <p className="mt-1 text-xs text-muted">{owed.length} job{owed.length === 1 ? "" : "s"} waiting to be paid</p>
+          </div>
+        </div>
+        {owed.length > 0 && (
+          <div className="card mt-4 divide-y divide-line p-0">
+            {owed.map((b) => (
+              <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+                <span>
+                  <span className="font-semibold">{b.customers?.name ?? "Customer"}</span>
+                  <span className="block text-muted">{b.services?.name ?? "Job"} · {fmtDay(b.starts_at, tz)}</span>
+                </span>
+                <GetPaid compact job={{ ...b, status: "completed" }} assistant={business.agent_name || "Jo"} stripeReady={Boolean(stripeAcct?.charges_enabled)} suggested={b.amount_due_pence ?? null} />
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted">Card payments land in your own Stripe account. Tap <strong>Job done</strong> on Today or in the Diary and your assistant sends the customer a payment link.</p>
+      </section>
+
+      <h2 className="h2 mb-3 mt-8">What your jobs are worth</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat i={0} label="This week" total={s.thisWeek} note="done" />
         <Stat i={1} label="This month" total={s.thisMonth} note="done" />

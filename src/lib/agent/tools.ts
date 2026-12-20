@@ -243,6 +243,11 @@ async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
   };
 }
 
+/** "the £20 deposit" or "the full £80 now". */
+function upfrontWords(s: { deposit_pence: number; pay_in_full?: boolean }) {
+  return s.pay_in_full ? `the full ${formatPence(s.deposit_pence)} now` : `the ${formatPence(s.deposit_pence)} deposit`;
+}
+
 async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
   const b = t.ctx.business;
   const service = t.ctx.services.find((s) => s.id === input.service_id);
@@ -275,6 +280,8 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
       lng: loc.location?.lng ?? null,
       job_details: String(input.job_details ?? ""),
       deposit_status: service.deposit_pence > 0 ? "requested" : "none",
+      deposit_full: service.deposit_pence > 0 && Boolean(service.pay_in_full),
+      ...(service.deposit_pence > 0 ? { deposit_pence: service.deposit_pence } : {}),
       conversation_id: t.conversation.id,
     })
     .select("id")
@@ -320,15 +327,16 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
     service: service.name,
     price: priceText(service),
     deposit: service.deposit_pence > 0 ? formatPence(service.deposit_pence) : null,
+    ...(service.pay_in_full && service.deposit_pence > 0 ? { paid_in_full_when_booking: true } : {}),
     ...(depositLink ? { deposit_link: depositLink } : {}),
     tell_customer:
       (status === "pending"
         ? `It's booked in as a request; ${b.owner_name || "the owner"} will confirm shortly.`
         : "It's confirmed.") +
       (depositLink
-        ? ` Include this link for the ${formatPence(service.deposit_pence)} deposit, paid straight to ${b.name}: ${depositLink} (it works for 23 hours).`
+        ? ` Include this link to pay ${upfrontWords(service)}, paid straight to ${b.name}: ${depositLink} (it works for 23 hours).`
         : service.deposit_pence > 0
-          ? ` Say ${b.owner_name || "the owner"} will send how to pay the ${formatPence(service.deposit_pence)} deposit.`
+          ? ` Say ${b.owner_name || "the owner"} will send how to pay ${upfrontWords(service)}.`
           : ""),
   };
 }

@@ -91,7 +91,7 @@ export async function createDepositLink(
   db: SupabaseClient,
   business: Business,
   booking: { id: string; starts_at: string },
-  service: { name: string; deposit_pence: number },
+  service: { name: string; deposit_pence: number; pay_in_full?: boolean },
 ): Promise<string | null> {
   if (!env.stripeConfigured() || service.deposit_pence <= 0 || !hasDeposits(business)) return null;
   const acct = await connectAccountFor(db, business.id);
@@ -102,8 +102,8 @@ export async function createDepositLink(
     "checkout/sessions",
     {
       mode: "payment",
-      line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: service.deposit_pence, product_data: { name: `Deposit: ${service.name}, ${when}` } } }],
-      payment_intent_data: { description: `Deposit for ${service.name} with ${business.name}`, metadata: { booking_id: booking.id, business_id: business.id } },
+      line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: service.deposit_pence, product_data: { name: `${service.pay_in_full ? "Payment" : "Deposit"}: ${service.name}, ${when}` } } }],
+      payment_intent_data: { description: `${service.pay_in_full ? "Payment" : "Deposit"} for ${service.name} with ${business.name}`, metadata: { booking_id: booking.id, business_id: business.id } },
       metadata: { booking_id: booking.id, business_id: business.id, kind: "boshup_deposit" },
       success_url: `${env.appUrl()}/paid?b=${booking.id}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${env.appUrl()}/paid?b=${booking.id}&cancelled=1`,
@@ -138,14 +138,14 @@ async function markPaid(db: SupabaseClient, bookingId: string, paymentIntent: st
     .update({ deposit_status: "paid", deposit_paid_at: new Date().toISOString(), deposit_payment_intent: paymentIntent })
     .eq("id", bookingId)
     .neq("deposit_status", "paid")
-    .select("id, business_id, deposit_pence, services(name), customers(name)")
-    .maybeSingle<{ id: string; business_id: string; deposit_pence: number | null; services: { name: string } | null; customers: { name: string | null } | null }>();
+    .select("id, business_id, deposit_pence, deposit_full, services(name), customers(name)")
+    .maybeSingle<{ id: string; business_id: string; deposit_pence: number | null; deposit_full: boolean | null; services: { name: string } | null; customers: { name: string | null } | null }>();
   if (!data) return; // already marked
   const { data: business } = await db.from("businesses").select("*").eq("id", data.business_id).maybeSingle<Business>();
   if (!business) return;
   const { alertOwner } = await import("@/lib/owner-alert");
   await alertOwner(db, business, {
-    title: "Deposit paid",
+    title: data.deposit_full ? "Paid in full" : "Deposit paid",
     body: `${data.customers?.name ?? "A customer"} paid £${((data.deposit_pence ?? 0) / 100).toFixed(2)} for ${data.services?.name ?? "their booking"}. It's in your Stripe account.`,
     url: "/app/diary",
     tag: `deposit-${data.id}`,

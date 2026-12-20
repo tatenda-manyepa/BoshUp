@@ -9,6 +9,8 @@ import { CancelButton, RefundButton } from "../booking-actions";
 import { smsConfigured } from "@/lib/sms";
 import { doerLabel, inviteState } from "@/lib/team";
 import { NewBooking } from "./new-booking";
+import { GetPaid } from "../get-paid";
+import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
 import { PassOn, TellCustomer } from "./pass-on";
 import { customerUpdateLink } from "@/lib/handoff-messages";
 
@@ -31,8 +33,13 @@ type Row = {
   handoff_status: string | null;
   deposit_status: string;
   deposit_pence: number | null;
+  deposit_full: boolean | null;
+  payment_status: string | null;
+  amount_due_pence: number | null;
+  paid_pence: number | null;
+  payment_method: string | null;
   customers: { name: string | null; phone: string | null } | null;
-  services: { name: string } | null;
+  services: { name: string; price_from_pence: number | null; price_to_pence: number | null; price_note: string | null } | null;
 };
 
 export default async function DiaryPage({ searchParams }: PageProps<"/app/diary">) {
@@ -46,7 +53,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
 
   let query = supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, customers(name, phone), services(name)")
+    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)")
     .eq("business_id", business.id)
     .gte("starts_at", weekStart.toUTC().toISO()!)
     .lt("starts_at", weekEnd.toUTC().toISO()!)
@@ -62,6 +69,9 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
       : Promise.resolve({ data: [] as { email: string | null; phone: string | null; display_name: string | null; created_at: string; accepted_at: string | null; revoked_at: string | null }[] }),
     supabase.from("whatsapp_accounts").select("status").eq("business_id", business.id).maybeSingle<{ status: string }>(),
   ]);
+  const { data: stripeAcct } = isOwner ? await supabase.from("stripe_connect_accounts").select("charges_enabled").eq("business_id", business.id).maybeSingle<{ charges_enabled: boolean }>() : { data: null };
+  const stripeReady = Boolean(stripeAcct?.charges_enabled);
+  const now = DateTime.now().toMillis();
   const waConnected = waAccount?.status === "connected";
   const smsOn = smsConfigured();
   const invited = (invites ?? []).filter((i) => inviteState(i) === "ok").map((i) => i.display_name || i.email || i.phone || "Someone");
@@ -150,7 +160,11 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                           {b.job_details && <p className="mt-1 text-sm">{b.job_details}</p>}
                           {b.deposit_status !== "none" && (
                             <p className={`mr-2 mt-1 inline-flex chip ${b.deposit_status === "paid" ? "bg-green-50 text-green-800" : b.deposit_status === "refunded" ? "bg-gray-100 text-gray-600" : "bg-amber-50 text-amber-900"}`}>
-                              {b.deposit_status === "paid" ? `Deposit paid${b.deposit_pence ? ` £${(b.deposit_pence / 100).toFixed(2)}` : ""}` : b.deposit_status === "refunded" ? "Deposit refunded" : "Deposit not paid yet"}
+                              {b.deposit_status === "paid"
+                                ? `${b.deposit_full ? "Paid in full" : "Deposit paid"}${b.deposit_pence ? ` £${(b.deposit_pence / 100).toFixed(2)}` : ""}`
+                                : b.deposit_status === "refunded"
+                                  ? b.deposit_full ? "Payment refunded" : "Deposit refunded"
+                                  : b.deposit_full ? "Not paid yet" : "Deposit not paid yet"}
                             </p>
                           )}
                           {doerLabel(b, names) && (
@@ -172,7 +186,10 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                         {isOwner && ["pending", "confirmed"].includes(b.status) && (
                           <PassOn id={b.id} invited={invited} smsOn={smsOn} waConnected={waConnected} members={team.map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
                         )}
-                        {isOwner && b.deposit_status === "paid" && <RefundButton id={b.id} />}
+                        {isOwner && b.deposit_status === "paid" && <RefundButton id={b.id} full={Boolean(b.deposit_full)} />}
+                        {isOwner && !(b.deposit_full && b.deposit_status === "paid") && (b.status === "completed" || (b.status === "confirmed" && Date.parse(b.starts_at) <= now)) && (
+                          <GetPaid job={b} stripeReady={stripeReady} assistant={business.agent_name || "Jo"} autoSend={isFixedPrice(b.services)} suggested={suggestedAmount(b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)} />
+                        )}
                         {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} />}
                         <StatusChip status={b.status} />
                       </div>

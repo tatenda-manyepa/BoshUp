@@ -23,6 +23,11 @@ export const JOB_TEMPLATES = {
     body: "Hi {{1}}, an update about your {{2}} with {{3}}: {{4}} Reply here if you have any questions.",
     example: ["Sam", "boiler service", "Dave's Plumbing", "Mark from our team will be doing the job on Mon 14 Dec at 9am."],
   },
+  /** After the job, to the customer: {{1}} their name, {{2}} the business, {{3}} the job and amount, {{4}} the payment link. */
+  payment_request: {
+    body: "Hi {{1}}, thank you for choosing {{2}} for your {{3}}. You can pay securely by card, Apple Pay or Google Pay here: {{4}} Reply here if you have any questions.",
+    example: ["Sam", "Dave's Plumbing", "boiler service (£100.00 to pay)", "https://boshup.kai-teq.com/pay/abc123"],
+  },
 } as const;
 export type JobTemplate = keyof typeof JOB_TEMPLATES;
 const LANG = "en_GB";

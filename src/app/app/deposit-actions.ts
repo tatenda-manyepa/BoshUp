@@ -2,7 +2,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
-import { hasDeposits, onboardingLink, refundDeposit } from "@/lib/deposits";
+import { onboardingLink, refundDeposit } from "@/lib/deposits";
+import { hasPayments } from "@/lib/job-payments";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult } from "./actions";
@@ -10,7 +11,7 @@ import type { ActionResult } from "./actions";
 /** Send the owner to Stripe to set up (or finish) their own account. */
 export async function connectStripe(): Promise<void> {
   const { business, email } = await requireOwner();
-  if (!env.stripeConfigured() || !hasDeposits(business)) redirect("/app/settings/services?stripe=unavailable");
+  if (!env.stripeConfigured() || !hasPayments(business)) redirect("/app/settings/services?stripe=unavailable");
   let url: string;
   try {
     url = await onboardingLink(createAdminClient(), business, email);

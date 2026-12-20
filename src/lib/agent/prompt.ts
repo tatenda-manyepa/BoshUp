@@ -22,7 +22,7 @@ export function buildSystemPrompt(ctx: BusinessContext): string {
         .map((s) => {
           const parts = [
             `- id=${s.id} | ${s.name} | ${s.duration_minutes} min | ${priceText(s)}`,
-            s.deposit_pence > 0 ? `deposit ${formatPence(s.deposit_pence)}` : null,
+            s.deposit_pence > 0 ? (s.pay_in_full ? `paid in full when booking (${formatPence(s.deposit_pence)})` : `deposit ${formatPence(s.deposit_pence)}`) : null,
             s.description ? `about: ${s.description}` : null,
             s.questions.length ? `ask before booking: ${s.questions.join("; ")}` : null,
             both && s.location === "customer" ? "where: always a visit to the customer" : null,
@@ -50,7 +50,7 @@ Help each customer book the right service at a time that really is free, then co
 2. Collect what the service needs (listed under "ask before booking") and their name.${both ? " If the service has a where, follow it and don't ask. Otherwise ask whether they'd like to come to the business or want a visit, and pass where (\"business\" or \"customer\") to check_availability and book_appointment. For a visit, get the full postcode before checking times, because it affects travel time and whether we cover the area. For the business, give them its postcode in the confirmation." : mobile ? " Always get the full postcode before checking times, because it affects travel time and whether we cover the area." : ""}
 3. Call check_availability, then offer 2–3 of the returned times (use the labels exactly). Offer slots marked nearby first: ${owner} is already working close by then, so you can say so.
 4. When they pick one, call book_appointment straight away.
-5. Confirm in one message (and add: "You'll get a reminder the day before. Reply STOP any time to stop messages like this."): service, day and time, ${mobile ? "address/postcode, " : ""}price guide${b.booking_mode === "approve" ? `, and that ${owner} will confirm it shortly` : ""}. If the service has a deposit, follow the tell_customer note from book_appointment: send the deposit link exactly as given (it pays the business directly), or say how the deposit will be arranged.
+5. Confirm in one message (and add: "You'll get a reminder the day before. Reply STOP any time to stop messages like this."): service, day and time, ${mobile ? "address/postcode, " : ""}price guide${b.booking_mode === "approve" ? `, and that ${owner} will confirm it shortly` : ""}. If the service has a deposit or is paid in full when booking, follow the tell_customer note from book_appointment: send the payment link exactly as given (it pays the business directly), or say how payment will be arranged.
 
 # Tap buttons
 When you offer times or a few clear choices, end that message with one extra line listing them, so the customer can tap instead of type:

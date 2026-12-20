@@ -151,6 +151,7 @@ const ServiceForm = z.object({
   price_to: z.string().optional(),
   price_note: z.string().trim().max(60).optional(),
   deposit: z.string().optional(),
+  upfront: z.enum(["none", "deposit", "full"]).optional(),
   questions: z.string().max(1000).optional(),
   location: z.enum(["any", "customer", "business"]).optional().default("any"),
   trade: z.string().trim().max(60).optional(),
@@ -171,14 +172,26 @@ export async function saveService(_prev: ActionResult | null, form: FormData): P
     price_from_pence: pence(s.price_from),
     price_to_pence: pence(s.price_to),
     price_note: s.price_note || null,
-    deposit_pence: pence(s.deposit) ?? 0,
+    deposit_pence: 0,
+    pay_in_full: false,
     questions: (s.questions ?? "").split("\n").map((q) => q.trim()).filter(Boolean),
     location: s.location,
     trade: s.trade || null,
   };
+  // Payment when booking: nothing, a deposit, or the whole (fixed) price. Older forms only send "deposit".
+  const upfront = s.upfront ?? ((pence(s.deposit) ?? 0) > 0 ? "deposit" : "none");
+  if (upfront === "deposit") row.deposit_pence = pence(s.deposit) ?? 0;
+  if (upfront === "full") {
+    if (!row.price_from_pence || (row.price_to_pence != null && row.price_to_pence !== row.price_from_pence)) {
+      return { ok: false, error: "To take the full price when booking, set one fixed price (leave \"up to\" empty)." };
+    }
+    row.deposit_pence = row.price_from_pence;
+    row.pay_in_full = true;
+  }
   if ([row.price_from_pence, row.price_to_pence, row.deposit_pence].some((v) => v != null && (Number.isNaN(v) || v < 0))) {
     return { ok: false, error: "Prices must be numbers." };
   }
+  if (upfront === "deposit" && row.deposit_pence < 30) return { ok: false, error: "A deposit needs to be at least 30p." };
   const { error } = s.id
     ? await supabase.from("services").update(row).eq("id", s.id)
     : await supabase.from("services").insert({ ...row, sort: 999 });

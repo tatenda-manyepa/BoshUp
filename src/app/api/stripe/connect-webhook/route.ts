@@ -1,5 +1,6 @@
 import { depositSessionCompleted } from "@/lib/deposits";
 import { env } from "@/lib/env";
+import { jobPaymentSessionCompleted } from "@/lib/job-payments";
 import { verifyStripeSignature } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -10,7 +11,7 @@ type Event = { id: string; type: string; account?: string; data: { object: Recor
 /**
  * Events from traders' own Stripe accounts (Stripe > Developers > Webhooks >
  * "Events on connected accounts"). Marks deposits paid even if the customer
- * closes the page before it loads. Optional: the /paid page also checks.
+ * closes the page before it loads, and the same for payments after the job. Optional: the /paid page also checks.
  */
 export async function POST(request: Request) {
   const secret = env.stripeConnectWebhookSecret();
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   try {
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       await depositSessionCompleted(db, event.data.object as never);
+      await jobPaymentSessionCompleted(db, event.data.object as never);
     } else if (event.type === "account.updated" && event.account) {
       const o = event.data.object as { charges_enabled?: boolean; details_submitted?: boolean };
       await db
