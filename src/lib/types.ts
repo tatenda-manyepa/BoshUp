@@ -33,6 +33,10 @@ export type Business = {
   logo_path?: string | null;
   logo_updated_at?: string | null;
   wa_welcome_card?: boolean;
+  /** Public page boshup.kai-teq.com/b/<slug>, on by default, with an optional intro (0018). */
+  slug?: string | null;
+  page_enabled?: boolean;
+  page_intro?: string | null;
   faqs: string | null;
   cancellation_policy: string | null;
   plan: Plan;

@@ -6,15 +6,19 @@ import { requireBusiness } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { PushSetup } from "../push-setup";
 import { saveGeneral } from "./actions";
+import { PageCard } from "./page-card";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function GeneralSettings() {
-  const { business: b } = await requireBusiness();
+  const { business: b, isOwner } = await requireBusiness();
+  const { data: wa } = isOwner ? await createAdminClient().from("whatsapp_accounts").select("status").eq("business_id", b.id).maybeSingle<{ status: string }>() : { data: null };
   const an = b.agent_name || "Jo";
   const vapid = env.vapidPublicKey();
   return (
     <>
+    {isOwner && b.slug && <PageCard base={env.appUrl().replace(/\/$/, "")} slug={b.slug} intro={b.page_intro ?? ""} enabled={b.page_enabled !== false} live={wa?.status === "connected"} />}
     {vapid && (
       <div className="mb-6">
         <PushSetup publicKey={vapid} />

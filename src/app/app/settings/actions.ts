@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireBusiness, requireOwner } from "@/lib/auth";
 import { isAvatarId } from "@/lib/avatars";
+import { RESERVED_SLUGS, SLUG_RE } from "@/lib/business-page";
 import { checkPostcode, normalisePostcode } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveConnection } from "@/lib/whatsapp/connection";
@@ -329,4 +330,27 @@ export async function setWelcomeCard(on: boolean): Promise<ActionResult> {
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app/settings/whatsapp");
   return { ok: true };
+}
+
+const PageForm = z.object({
+  slug: z.string().trim().toLowerCase().min(3, "Use at least 3 letters for your page address.").max(50, "Keep the address under 50 characters.").regex(SLUG_RE, "Use only letters, numbers and single dashes, e.g. daves-plumbing."),
+  page_intro: z.string().trim().max(400, "Keep the intro under 400 characters.").optional(),
+  page_enabled: z.string().optional(),
+});
+
+/** The business's public page: its address, a short intro, and on or off. */
+export async function savePage(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase, business } = await requireOwner();
+  const parsed = PageForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const p = parsed.data;
+  if (RESERVED_SLUGS.has(p.slug)) return { ok: false, error: "That address is reserved. Try another." };
+  const { error } = await supabase
+    .from("businesses")
+    .update({ slug: p.slug, page_intro: p.page_intro || null, page_enabled: p.page_enabled === "on" })
+    .eq("id", business.id);
+  if (error) return { ok: false, error: error.code === "23505" ? "Another business already has that address. Try another." : error.message };
+  revalidatePath("/app/settings");
+  revalidatePath(`/b/${p.slug}`);
+  return { ok: true, message: "Your page is saved." };
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { pageUrl, productDescription } from "@/lib/business-page";
 import { env } from "@/lib/env";
 import { access, isSuspended, type BillingFields } from "@/lib/plans";
 import { stripe, stripeV2 } from "@/lib/stripe";
@@ -25,25 +26,69 @@ export async function connectAccountFor(db: SupabaseClient, businessId: string):
   return data;
 }
 
-/** What we ask Stripe for when creating a trader's account (Accounts v2). */
-export function newAccountRequest(business: Pick<Business, "id" | "name">, email: string) {
-  return {
+type ForStripe = Pick<Business, "id" | "name"> & Partial<Pick<Business, "owner_name" | "owner_mobile" | "trade" | "work_mode" | "home_postcode" | "legal_type" | "company_name" | "company_number" | "slug" | "page_enabled">>;
+
+/** A UK mobile as +44…, or null if it doesn't look like one (Stripe rejects bad numbers). */
+export function ukPhone(raw: string | null | undefined): string | null {
+  const d = (raw ?? "").replace(/[^\d+]/g, "");
+  const e164 = d.startsWith("+") ? d : d.startsWith("44") ? `+${d}` : d.startsWith("0") ? `+44${d.slice(1)}` : "";
+  return /^\+44\d{10}$/.test(e164) ? e164 : null;
+}
+
+/** What we ask Stripe for when creating a trader's account (Accounts v2), with what BoshUp! already knows filled in. */
+export function newAccountRequest(business: ForStripe, email: string, prefill = true) {
+  const base = {
     ...(email ? { contact_email: email } : {}),
     display_name: business.name,
-    identity: { country: "GB" },
+    identity: { country: "GB" } as Record<string, unknown>,
     // Their own full Stripe dashboard; Stripe takes its fees from them and covers losses.
     dashboard: "full",
-    defaults: { responsibilities: { fees_collector: "stripe", losses_collector: "stripe" } },
+    defaults: { responsibilities: { fees_collector: "stripe", losses_collector: "stripe" } } as Record<string, unknown>,
     configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
     metadata: { business_id: business.id },
   };
+  if (!prefill) return base;
+  // Pre-fill so the trader mostly adds ID and bank details. Their page stands in for a website.
+  const phone = ukPhone(business.owner_mobile);
+  const site = business.slug && business.page_enabled !== false ? pageUrl(env.appUrl(), business.slug) : null;
+  base.defaults = {
+    ...base.defaults,
+    currency: "gbp",
+    locales: ["en-GB"],
+    profile: { doing_business_as: business.name, product_description: productDescription(business), ...(site ? { business_url: site } : {}) },
+  };
+  if (business.legal_type === "sole_trader") {
+    base.identity = {
+      country: "GB",
+      entity_type: "individual",
+      individual: { ...(business.owner_name ? { given_name: business.owner_name.split(" ")[0] } : {}), ...(email ? { email } : {}), ...(phone ? { phone } : {}) },
+    };
+  } else if (business.legal_type === "limited") {
+    base.identity = {
+      country: "GB",
+      entity_type: "company",
+      business_details: {
+        registered_name: business.company_name || business.name,
+        ...(business.company_number ? { id_numbers: [{ type: "gb_crn", value: business.company_number }] } : {}),
+        ...(phone ? { phone } : {}),
+      },
+    };
+  }
+  return base;
 }
 
 /** The trader's Stripe account, created the first time (UK, their own full Stripe dashboard). */
 async function ensureAccount(db: SupabaseClient, business: Business, email: string): Promise<string> {
   const existing = await connectAccountFor(db, business.id);
   if (existing) return existing.account_id;
-  const account = await stripeV2<{ id: string }>("POST", "core/accounts", newAccountRequest(business, email), `connect-account-v2-${business.id}`);
+  let account: { id: string };
+  try {
+    account = await stripeV2<{ id: string }>("POST", "core/accounts", newAccountRequest(business, email), `connect-account-v2-${business.id}`);
+  } catch (err) {
+    // If Stripe doesn't like something we pre-filled, start without it: the trader fills it in.
+    console.warn("Pre-filled Stripe account refused, trying without", err);
+    account = await stripeV2<{ id: string }>("POST", "core/accounts", newAccountRequest(business, email, false), `connect-account-v2-plain-${business.id}`);
+  }
   await db.from("stripe_connect_accounts").insert({ business_id: business.id, account_id: account.id });
   return account.id;
 }
