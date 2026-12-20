@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createTemplate, e164ToWaId, findTemplate, GraphError, sendTemplate } from "./api";
+import { ensureReminderTemplate } from "./reminder-template";
 
 /**
  * Templates for jobs passed on, sent from the business's own WhatsApp number.
@@ -89,4 +90,34 @@ export async function sendJobTemplate(db: SupabaseClient, businessId: string, to
 /** A job offer on WhatsApp to someone outside BoshUp!. */
 export async function sendJobOfferWhatsApp(db: SupabaseClient, businessId: string, phoneE164: string, params: [string, string, string, string]): Promise<boolean> {
   return Boolean(await sendJobTemplate(db, businessId, phoneE164, "job_offer", params));
+}
+
+/**
+ * Hourly: make sure every connected number has every template, approved. Creates any
+ * that are missing (a number connected before a template existed, or a failed attempt)
+ * and refreshes the ones Meta is still reviewing, so the first "Job done" never waits.
+ */
+export async function keepTemplatesReady(db: SupabaseClient, now = new Date(), force = false): Promise<{ checked: number; created: number }> {
+  if (!force && now.getUTCMinutes() >= 15) return { checked: 0, created: 0 }; // once an hour on the 15-minute job
+  const { data } = await db.from("whatsapp_accounts").select("business_id, waba_id, status, template_statuses, reminder_template_status").eq("status", "connected").limit(500);
+  const accounts = (data ?? []) as { business_id: string; waba_id: string | null; template_statuses: Record<string, string> | null; reminder_template_status: string | null }[];
+  let checked = 0;
+  let created = 0;
+  for (const a of accounts) {
+    if (!a.waba_id) continue;
+    const known = { ...(a.template_statuses ?? {}) };
+    const todo = (Object.keys(JOB_TEMPLATES) as JobTemplate[]).filter((n) => known[n] !== "APPROVED");
+    const reminderTodo = a.reminder_template_status !== "APPROVED";
+    if (!todo.length && !reminderTodo) continue;
+    const { data: secret } = await db.from("whatsapp_secrets").select("access_token").eq("business_id", a.business_id).maybeSingle<{ access_token: string }>();
+    if (!secret) continue;
+    checked++;
+    for (const name of todo) {
+      const before = known[name];
+      await ensure(db, a.business_id, a.waba_id, secret.access_token, name, known);
+      if (!before) created++;
+    }
+    if (reminderTodo) await ensureReminderTemplate(db, a.business_id, a.waba_id, secret.access_token);
+  }
+  return { checked, created };
 }
