@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { e164ToWaId, sendTemplate, sendText } from "@/lib/whatsapp/api";
 import { reminderTemplateName, reminderTemplateReady } from "@/lib/whatsapp/reminder-template";
+import { logoVersion } from "@/lib/whatsapp/branding";
 import { env } from "@/lib/env";
 import { inServiceWindow, recordOutbound } from "@/lib/conversations";
 import { canAnswerCustomers } from "@/lib/plans";
@@ -94,7 +95,12 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
         text = reminderText(b, biz, now, automationsFor(biz).reminders.note);
         messageId = await sendText(account.phone_number_id, secret.access_token, waId, text);
       } else if (await templateReady(b.business_id, () => reminderTemplateReady(db, account, secret.access_token))) {
-        messageId = await sendTemplate(account.phone_number_id, secret.access_token, waId, reminderTemplateName(), env.reminderTemplateLang(), reminderParams(b, biz, now));
+        // With the business logo on top once Meta has approved that version, else the plain one.
+        const logo = await logoVersion(db, b.business_id, "reminder");
+        messageId = logo
+          ? await sendTemplate(account.phone_number_id, secret.access_token, waId, logo.name, logo.language, reminderParams(b, biz, now), logo.link).catch(() => null)
+          : null;
+        if (!messageId) messageId = await sendTemplate(account.phone_number_id, secret.access_token, waId, reminderTemplateName(), env.reminderTemplateLang(), reminderParams(b, biz, now));
       } else {
         // Template not approved on their account yet: try again next run.
         run.skipped++;

@@ -1,7 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Message } from "@/lib/types";
+import { withButtons } from "@/lib/whatsapp/buttons";
 
-type HistoryMessage = Pick<Message, "direction" | "author" | "body"> & { id?: string };
+type HistoryMessage = Pick<Message, "direction" | "author" | "body"> & { id?: string; meta?: Record<string, unknown> | null };
 
 /**
  * Turn stored chat messages into Claude's user/assistant turns.
@@ -23,7 +24,7 @@ export function toClaudeMessages(messages: HistoryMessage[], images?: Map<string
     const image = m.direction === "in" && m.id ? images?.get(m.id) : undefined;
     if (m.author === "system" || (!m.body.trim() && !image)) continue;
     const role = m.direction === "in" ? "user" : "assistant";
-    const text = m.author === "owner" ? `(Message sent personally by the owner) ${m.body}` : m.body;
+    const text = m.author === "owner" ? `(Message sent personally by the owner) ${m.body}` : m.author === "agent" ? withButtons(m.body, m.meta?.buttons) : m.body;
     let last = turns.at(-1);
     if (!last || last.role !== role) {
       last = { role, text: "", blocks: [] };

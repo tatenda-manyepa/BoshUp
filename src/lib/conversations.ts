@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runAgent } from "@/lib/agent/run";
 import type { Channel, Conversation, Customer } from "@/lib/types";
-import { GraphError, sendText } from "@/lib/whatsapp/api";
+import { GraphError, sendInteractive, sendText } from "@/lib/whatsapp/api";
+import { interactivePayload, splitButtons } from "@/lib/whatsapp/buttons";
 import { whatsappSwitchedOff } from "@/lib/plans";
 
 export type InboundInput = {
@@ -125,8 +126,11 @@ export async function deliver(
   db: SupabaseClient,
   conversation: Conversation,
   author: "agent" | "owner",
-  body: string,
+  reply: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  // The assistant can end with [buttons: A | B]: sent as tap-to-reply choices, stored as plain text + meta.
+  const { text: body, buttons } = author === "agent" ? splitButtons(reply) : { text: reply, buttons: [] as string[] };
+  const meta = buttons.length ? { buttons } : undefined;
   if (conversation.channel === "whatsapp") {
     if (!inServiceWindow(conversation)) {
       return { ok: false, error: "More than 24 hours since the customer's last message, so WhatsApp only allows approved templates." };
@@ -142,8 +146,18 @@ export async function deliver(
     }
     if (!account || !secret) return { ok: false, error: "WhatsApp isn't connected." };
     try {
-      const waId = await sendText(account.phone_number_id, secret.access_token, conversation.external_id, body);
-      await recordOutbound(db, conversation, author, body, { waMessageId: waId });
+      let waId: string | null;
+      try {
+        waId = buttons.length
+          ? await sendInteractive(account.phone_number_id, secret.access_token, conversation.external_id, interactivePayload(body, buttons))
+          : await sendText(account.phone_number_id, secret.access_token, conversation.external_id, body);
+      } catch (err) {
+        // Buttons refused for any reason: the words still go, with the choices as text.
+        if (!buttons.length) throw err;
+        console.warn("Buttons not sent, falling back to text", err);
+        waId = await sendText(account.phone_number_id, secret.access_token, conversation.external_id, `${body}\n\n${buttons.join(" · ")}`);
+      }
+      await recordOutbound(db, conversation, author, body, { waMessageId: waId, meta });
       return { ok: true };
     } catch (err) {
       const message = err instanceof GraphError ? err.message : "Sending failed";
@@ -152,7 +166,7 @@ export async function deliver(
     }
   }
   // Test chat (and later SMS/voice handled elsewhere): just store it.
-  await recordOutbound(db, conversation, author, body);
+  await recordOutbound(db, conversation, author, body, { meta });
   return { ok: true };
 }
 

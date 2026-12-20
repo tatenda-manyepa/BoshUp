@@ -1,11 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliver, recordInbound, respond } from "@/lib/conversations";
+import { deliver, recordInbound, recordOutbound, respond } from "@/lib/conversations";
 import { optKeyword } from "@/lib/job-message-rules";
 import { handleOwnerMessage, isOwnerSender } from "@/lib/owner-whatsapp";
 import type { Business } from "@/lib/types";
 import { MEDIA_BUCKET, mediaPath, type MediaKind, type StoredMedia } from "@/lib/media";
-import { downloadMedia, markRead, waIdToE164 } from "./api";
+import { downloadMedia, markRead, sendImage, waIdToE164 } from "./api";
+import { cardUrl } from "./branding";
+import { canAnswerCustomers } from "@/lib/plans";
 
 /** The parts of Meta's webhook payload we use. */
 type WebhookPayload = {
@@ -177,8 +179,33 @@ export async function processWebhook(db: SupabaseClient, payload: WebhookPayload
           );
           continue;
         }
+        if (business && secret) await sendWelcomeCard(db, business, phoneNumberId, secret.access_token, stored.conversation, m.from);
         await respond(db, stored.conversation.id);
       }
     }
+  }
+}
+
+/**
+ * A customer's very first message gets the business's welcome card (logo,
+ * name, trade) just before the assistant's first reply. Never blocks the reply.
+ */
+async function sendWelcomeCard(
+  db: SupabaseClient,
+  business: Business,
+  phoneNumberId: string,
+  token: string,
+  conversation: { id: string; business_id: string; agent_paused?: boolean },
+  waId: string,
+) {
+  try {
+    if (business.wa_welcome_card === false || !business.agent_enabled || conversation.agent_paused || !canAnswerCustomers(business)) return;
+    const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversation.id);
+    if (count !== 1) return; // not their first message
+    const link = cardUrl(business);
+    const waMessageId = await sendImage(phoneNumberId, token, waId, link);
+    await recordOutbound(db, conversation, "agent", "", { waMessageId, meta: { kind: "welcome_card", card: link } });
+  } catch (err) {
+    console.warn("Welcome card not sent", business.id, err);
   }
 }

@@ -7,6 +7,8 @@ import type { WhatsAppAccount } from "@/lib/types";
 import { connectManually } from "../actions";
 import { Disconnect } from "./disconnect";
 import { EmbeddedSignup } from "./embedded-signup";
+import { Branding } from "./branding";
+import { cardUrl, logoUrl } from "@/lib/whatsapp/branding";
 
 export const metadata: Metadata = { title: "WhatsApp" };
 
@@ -16,6 +18,9 @@ export default async function WhatsAppSettings() {
   const appId = process.env.NEXT_PUBLIC_META_APP_ID;
   const configId = process.env.NEXT_PUBLIC_META_ES_CONFIG_ID;
   const graphVersion = process.env.WHATSAPP_GRAPH_VERSION || "v24.0";
+  const assistant = business.agent_name || "Jo";
+  const photo = account?.profile_photo_status;
+  const logoTemplates = Object.entries(account?.template_statuses ?? {}).filter(([name]) => name.endsWith("_logo"));
 
   return (
     <div className="space-y-6">
@@ -58,6 +63,36 @@ export default async function WhatsAppSettings() {
             <EmbeddedSignup appId={appId} configId={configId} graphVersion={graphVersion} />
           ) : (
             <Notice tone="warning">WhatsApp sign-up isn&apos;t switched on yet (NEXT_PUBLIC_META_APP_ID and NEXT_PUBLIC_META_ES_CONFIG_ID are missing).</Notice>
+          )}
+        </section>
+      )}
+
+      <Branding
+        businessName={business.name}
+        logo={logoUrl(business)}
+        card={cardUrl(business).replace(/^https?:\/\/[^/]+/, "")}
+        welcomeCard={business.wa_welcome_card !== false}
+        assistant={assistant}
+      />
+      {account && business.logo_path && (
+        <section className="card space-y-1 text-sm">
+          <p>
+            <span className="font-semibold">Profile photo: </span>
+            {photo === "SET"
+              ? "your logo is your WhatsApp profile photo."
+              : photo
+                ? `WhatsApp didn't accept it (${photo.replace(/^ERROR:\s*/, "")}). Try a different picture, or set it in WhatsApp Manager.`
+                : "not set yet. Add your logo again to set it."}
+          </p>
+          {logoTemplates.length > 0 && (
+            <p>
+              <span className="font-semibold">Logo on reminders: </span>
+              {logoTemplates.every(([, s]) => s === "APPROVED")
+                ? "approved. Reminders and updates show your logo."
+                : logoTemplates.some(([, s]) => s === "REJECTED" || s.startsWith("ERROR"))
+                  ? "WhatsApp didn't approve it, so reminders go without the logo."
+                  : "waiting for WhatsApp to approve it (usually a few minutes). Until then they go without the logo."}
+            </p>
           )}
         </section>
       )}

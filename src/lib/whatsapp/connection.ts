@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureHandoffTemplate } from "./handoff-template";
 import { ensureReminderTemplate } from "./reminder-template";
+import { applyBranding } from "./branding";
 
 /** Store a business's WhatsApp number and its access token (token kept server-side only). */
 export async function saveConnection(
@@ -26,4 +27,6 @@ export async function saveConnection(
   await ensureReminderTemplate(db, businessId, c.waba_id, c.token);
   // Jobs passed to people outside BoshUp! go out on WhatsApp with this one.
   await ensureHandoffTemplate(db, businessId, c.waba_id, c.token);
+  // Their logo as the profile photo, and on reminders/updates (if they've added one).
+  await applyBranding(db, businessId);
 }

@@ -17,7 +17,7 @@ export default async function TryPage() {
     .eq("external_id", sessionId)
     .maybeSingle();
   const { data: messages } = conversation
-    ? await supabase.from("messages").select("id, direction, body, author").eq("conversation_id", conversation.id).order("created_at")
+    ? await supabase.from("messages").select("id, direction, body, author, meta").eq("conversation_id", conversation.id).order("created_at")
     : { data: [] };
 
   return (

@@ -29,6 +29,10 @@ export type Business = {
   agent_name: string;
   /** Face picked for the assistant (see src/lib/avatars.ts); added in 0010. */
   agent_avatar?: string | null;
+  /** The business logo in the public business-logos bucket, and whether new customers get the welcome card (0016). */
+  logo_path?: string | null;
+  logo_updated_at?: string | null;
+  wa_welcome_card?: boolean;
   faqs: string | null;
   cancellation_policy: string | null;
   plan: Plan;
@@ -185,4 +189,8 @@ export type WhatsAppAccount = {
   connected_at: string;
   /** Meta's review of this account's booking_reminder template (migration 0005). */
   reminder_template_status?: string | null;
+  /** Meta's review of each of this account's other templates, by name (0015). */
+  template_statuses?: Record<string, string> | null;
+  /** Result of setting the logo as the WhatsApp profile photo (0016). */
+  profile_photo_status?: string | null;
 };

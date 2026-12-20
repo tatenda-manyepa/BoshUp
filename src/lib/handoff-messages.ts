@@ -6,7 +6,8 @@ import { alertOwner } from "@/lib/owner-alert";
 import { sendSms } from "@/lib/sms";
 import { sendMail } from "@/lib/team-email";
 import type { Business, Conversation } from "@/lib/types";
-import { e164ToWaId, sendText } from "@/lib/whatsapp/api";
+import { e164ToWaId, sendTemplate, sendText } from "@/lib/whatsapp/api";
+import { logoVersion } from "@/lib/whatsapp/branding";
 import { businessWhatsApp, sendJobTemplate } from "@/lib/whatsapp/handoff-template";
 import { customerUpdateText, isSubReminderDue } from "./job-message-rules";
 import { whenText } from "./reminder-rules";
@@ -136,7 +137,15 @@ export async function tellCustomer(db: SupabaseClient, business: Business, booki
     }
     let messageId: string | null;
     if (conversation && inServiceWindow(conversation, now)) messageId = await sendText(wa.account.phone_number_id, wa.token, waId, text);
-    else messageId = await sendJobTemplate(db, business.id, `+${waId}`, "job_update", [name, service, business.name, update]);
+    else {
+      const params: [string, string, string, string] = [name, service, business.name, update];
+      // With the business logo on top once Meta has approved that version, else the plain one.
+      const logo = await logoVersion(db, business.id, "job_update");
+      messageId = logo
+        ? await sendTemplate(wa.account.phone_number_id, wa.token, waId, logo.name, logo.language, params, logo.link).catch(() => null)
+        : null;
+      if (!messageId) messageId = await sendJobTemplate(db, business.id, `+${waId}`, "job_update", params);
+    }
     if (!messageId) return mark("manual");
     if (conversation) await recordOutbound(db, conversation, "system", text, { waMessageId: messageId === "sent" ? null : messageId, meta: { kind: "job_update", booking_id: b.id } });
     return mark("sent");

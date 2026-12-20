@@ -45,6 +45,16 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
           {messages?.map((m) => {
             const media = storedMedia(m.meta);
             const text = media ? captionFrom(m.body) : m.body;
+            const buttons = Array.isArray(m.meta?.buttons) ? (m.meta.buttons as string[]) : [];
+            const card = m.meta?.kind === "welcome_card" && typeof m.meta.card === "string" ? m.meta.card : null;
+            if (card) {
+              return (
+                <div key={m.id} className="flex justify-end">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={card.replace(/^https?:\/\/[^/]+/, "")} alt="Welcome card sent" title="Welcome card sent" className="w-56 rounded-2xl border border-line" />
+                </div>
+              );
+            }
             return m.author === "system" ? (
               <p key={m.id} className="text-center text-xs text-red-700">{m.body}</p>
             ) : (
@@ -52,6 +62,11 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
                 <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? (m.author === "owner" ? "bg-sun-500 text-ink" : "bg-brand-700 text-white") : "bg-canvas"}`}>
                   {media && <div className="mb-1"><MediaBubble media={media} /></div>}
                   {text && <p className="whitespace-pre-wrap">{text}</p>}
+                  {buttons.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1" aria-label="Buttons the customer could tap">
+                      {buttons.map((b) => <span key={b} className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{b}</span>)}
+                    </div>
+                  )}
                   <p className={`mt-1 text-[11px] ${m.direction === "out" ? "text-white/70" : "text-muted"}`}>
                     {m.author === "agent" ? `${business.agent_name || "Jo"} · ` : m.author === "owner" ? "You · " : ""}
                     {fmtTime(m.created_at, tz)}

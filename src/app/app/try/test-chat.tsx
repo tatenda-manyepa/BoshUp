@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { resetTestChat, sendTestMessage } from "../actions";
 
-type Msg = { id: string; direction: "in" | "out"; body: string; author: string };
+type Msg = { id: string; direction: "in" | "out"; body: string; author: string; meta?: { buttons?: string[] } | null };
 
 const STARTERS = ["Hi, are you free this week?", "How much do you charge?", "Can I book for Saturday morning?"];
 
@@ -61,11 +61,30 @@ export function TestChat({ sessionId, messages, businessName, assistant = "Jo" }
             ))}
           </div>
         )}
-        {messages.filter((m) => m.author !== "system").map((m) => (
-          <div key={m.id} className={`flex animate-pop ${m.direction === "in" ? "justify-end" : "justify-start"}`}>
-            <p className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm shadow-sm ${m.direction === "in" ? "bg-wa-bubble" : "bg-white"}`}>{m.body}</p>
-          </div>
-        ))}
+        {messages.filter((m) => m.author !== "system" && m.body.trim()).map((m, i, shown) => {
+          const buttons = m.direction === "out" && Array.isArray(m.meta?.buttons) ? m.meta.buttons : [];
+          const latest = i === shown.length - 1 && !optimistic;
+          return (
+            <div key={m.id} className={`flex animate-pop flex-col ${m.direction === "in" ? "items-end" : "items-start"}`}>
+              <p className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm shadow-sm ${m.direction === "in" ? "bg-wa-bubble" : "bg-white"}`}>{m.body}</p>
+              {buttons.length > 0 && (
+                <div className="mt-1 flex max-w-[85%] flex-wrap gap-1">
+                  {buttons.map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      disabled={!latest || pending}
+                      onClick={() => send(b)}
+                      className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#075e54] shadow-sm transition duration-200 enabled:hover:bg-sun-50 disabled:opacity-60"
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
         {optimistic && (
           <>
             <div className="flex animate-pop justify-end">

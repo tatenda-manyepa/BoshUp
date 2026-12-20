@@ -1,12 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireBusiness } from "@/lib/auth";
+import { requireBusiness, requireOwner } from "@/lib/auth";
 import { isAvatarId } from "@/lib/avatars";
 import { checkPostcode, normalisePostcode } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveConnection } from "@/lib/whatsapp/connection";
 import { getNumberInfo, subscribeApp } from "@/lib/whatsapp/api";
+import { applyBranding, LOGO_BUCKET } from "@/lib/whatsapp/branding";
 import type { ActionResult } from "../actions";
 
 const num = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
@@ -266,5 +267,53 @@ export async function disconnectWhatsApp(): Promise<ActionResult> {
   await db.from("whatsapp_secrets").delete().eq("business_id", business.id);
   await db.from("whatsapp_accounts").delete().eq("business_id", business.id);
   revalidatePath("/app", "layout");
+  return { ok: true };
+}
+
+// ---- The business's look on WhatsApp (logo, welcome card) ------------------
+
+const LOGO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png" };
+
+/**
+ * Save the business logo (the page squares and shrinks it first) and put it
+ * on WhatsApp: profile photo now, and on reminders once Meta approves.
+ */
+export async function uploadLogo(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { business } = await requireOwner();
+  const file = form.get("logo");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a picture of your logo." };
+  const ext = LOGO_TYPES[file.type];
+  if (!ext) return { ok: false, error: "Use a JPG or PNG picture." };
+  if (file.size > 5 * 1024 * 1024) return { ok: false, error: "That picture is too big (5 MB at most)." };
+
+  const db = createAdminClient();
+  const path = `${business.id}/logo-${Date.now()}.${ext}`;
+  const { error } = await db.storage.from(LOGO_BUCKET).upload(path, await file.arrayBuffer(), { contentType: file.type, upsert: false });
+  if (error) return { ok: false, error: `Couldn't save the logo: ${error.message}` };
+  const old = business.logo_path;
+  await db.from("businesses").update({ logo_path: path, logo_updated_at: new Date().toISOString() }).eq("id", business.id);
+  if (old && old !== path) await db.storage.from(LOGO_BUCKET).remove([old]);
+
+  const photo = await applyBranding(db, business.id);
+  revalidatePath("/app/settings/whatsapp");
+  if (photo === "SET") return { ok: true, message: "Logo saved. It's now your WhatsApp profile photo." };
+  if (photo) return { ok: true, message: "Logo saved. WhatsApp didn't take it as the profile photo yet; see below." };
+  return { ok: true, message: "Logo saved. It goes on your WhatsApp once your number is connected." };
+}
+
+export async function removeLogo(): Promise<ActionResult> {
+  const { business } = await requireOwner();
+  const db = createAdminClient();
+  if (business.logo_path) await db.storage.from(LOGO_BUCKET).remove([business.logo_path]);
+  await db.from("businesses").update({ logo_path: null, logo_updated_at: new Date().toISOString() }).eq("id", business.id);
+  revalidatePath("/app/settings/whatsapp");
+  return { ok: true, message: "Logo removed. Your WhatsApp profile photo stays as it is until you add a new one." };
+}
+
+export async function setWelcomeCard(on: boolean): Promise<ActionResult> {
+  const { supabase, business } = await requireOwner();
+  const { error } = await supabase.from("businesses").update({ wa_welcome_card: on }).eq("id", business.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app/settings/whatsapp");
   return { ok: true };
 }
