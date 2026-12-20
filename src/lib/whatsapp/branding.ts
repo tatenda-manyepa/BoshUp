@@ -25,7 +25,7 @@ function version(parts: (string | null | undefined)[]): string {
 
 /** The branded welcome card (a PNG made by /api/whatsapp/card/[id]). */
 export function cardUrl(b: Branded): string {
-  return `${env.appUrl()}/api/whatsapp/card/${b.id}?v=${version([b.name, b.trade, b.agent_name, b.logo_path])}`;
+  return `${env.appUrl()}/api/whatsapp/card/${b.id}/${version([b.name, b.trade, b.agent_name, b.logo_path])}`;
 }
 
 /** Copies of the customer-facing templates with the logo as a picture header. */

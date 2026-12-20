@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Business } from "@/lib/types";
 import { logoUrl } from "@/lib/whatsapp/branding";
 
+export const dynamic = "force-dynamic";
+
 /**
  * The welcome card a customer gets with their first reply on WhatsApp:
  * the business logo (or initials), name and trade, in BoshUp! colours.
@@ -60,6 +62,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         </div>
       </div>
     ),
-    { width: 1200, height: 630, headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" } },
+    { width: 1200, height: 630, headers: { "Cache-Control": "public, max-age=3600" } },
   );
 }
