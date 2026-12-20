@@ -5,10 +5,11 @@ import { env } from "@/lib/env";
 import { loadBusinessContext } from "@/lib/data";
 import type { Business } from "@/lib/types";
 import { DateTime } from "luxon";
-import { hasAdvisors } from "@/lib/plans";
+import { hasAdvisors, hasOwnerJo } from "@/lib/plans";
 import { pushToUsers } from "@/lib/push";
 import {
   ADVISORS,
+  mondayBrief,
   advisorFacts,
   computeFigures,
   offLimits,
@@ -34,7 +35,7 @@ export async function loadInsights(db: SupabaseClient, business: Business, now =
     db
       .from("bookings")
       .select(
-        "id, starts_at, status, source, created_by, created_at, customer_id, assigned_to, sub_name, payment_status, amount_due_pence, paid_pence, payment_requested_at, deposit_status, deposit_pence, customers(name), services(name, duration_minutes, price_from_pence, deposit_pence)",
+        "id, starts_at, status, source, created_by, created_at, customer_id, assigned_to, sub_name, payment_status, amount_due_pence, paid_pence, payment_requested_at, paid_at, deposit_status, deposit_pence, deposit_paid_at, customers(name), services(name, duration_minutes, price_from_pence, deposit_pence, typical_cost_pence)",
       )
       .eq("business_id", business.id)
       .gte("starts_at", new Date(t - 400 * DAY).toISOString())
@@ -46,7 +47,7 @@ export async function loadInsights(db: SupabaseClient, business: Business, now =
     db.from("time_off").select("starts_at, ends_at").eq("business_id", business.id).lt("starts_at", new Date(t + 15 * DAY).toISOString()).gt("ends_at", now.toISOString()).returns<{ starts_at: string; ends_at: string }[]>(),
     // Suggestions the owner already acted on or set aside in the last 30 days stay hidden.
     db.from("advisor_actions").select("suggestion_key").eq("business_id", business.id).gte("created_at", new Date(t - 30 * DAY).toISOString()).returns<{ suggestion_key: string }[]>(),
-    db.from("advisor_notes").select("advisor, body, by_ai, created_at").eq("business_id", business.id).gte("created_at", new Date(t - 7 * DAY).toISOString()).order("created_at", { ascending: false }).limit(10).returns<AdvisorNote[]>(),
+    db.from("advisor_notes").select("advisor, body, by_ai, created_at").eq("business_id", business.id).is("question", null).gte("created_at", new Date(t - 7 * DAY).toISOString()).order("created_at", { ascending: false }).limit(10).returns<AdvisorNote[]>(),
   ]);
   const input = {
     bookings: bookings.data ?? [],
@@ -58,6 +59,8 @@ export async function loadInsights(db: SupabaseClient, business: Business, now =
     timezone: business.timezone,
     hasReviewLink: Boolean(business.google_review_url),
     unpricedServices: ctx.services.filter((s) => s.price_from_pence == null).map((s) => s.name),
+    vatRegistered: Boolean(business.vat_registered),
+    taxPotPct: business.tax_pot_pct ?? null,
     now,
   };
   const figures = computeFigures(input);
@@ -108,9 +111,13 @@ export async function writeNote(
   advisor: Advisor,
   insights: Pick<Insights, "figures" | "suggestions">,
   createMessage: CreateMessage = defaultCreate,
+  question?: string,
 ): Promise<AdvisorNote> {
   const facts = advisorFacts(advisor, insights.figures, insights.suggestions);
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `Figures for ${business.name} (JSON):\n${JSON.stringify(facts)}` }];
+  const ask = question
+    ? `\n\n${business.owner_name || "The owner"} asks: "${question}"\nAnswer that in 1 to 4 sentences using only these figures. If the figures can't answer it, say so plainly and say where they could look instead (their bank, Stripe, their accountant).`
+    : "";
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `Figures for ${business.name} (JSON):\n${JSON.stringify(facts)}${ask}` }];
   let body: string | null = null;
   let problem: string | null = null;
   try {
@@ -128,7 +135,10 @@ export async function writeNote(
   } catch (err) {
     console.error(`${ADVISORS[advisor].name} note failed`, err);
   }
-  const note = { business_id: business.id, advisor, body: body ?? plainNote(advisor, insights.figures, insights.suggestions), by_ai: body != null, check_note: body ? null : problem, facts };
+  const fallback = question
+    ? "Sorry, I couldn't answer that reliably from your figures. Have a look at the numbers on this page, or ask your accountant."
+    : plainNote(advisor, insights.figures, insights.suggestions);
+  const note = { business_id: business.id, advisor, body: body ?? fallback, by_ai: body != null, check_note: body ? null : problem, facts, question: question ?? null };
   const { data, error } = await db.from("advisor_notes").insert(note).select("advisor, body, by_ai, created_at").single<AdvisorNote>();
   if (error) console.error("Advisor note not saved", error.message);
   return data ?? { advisor, body: note.body, by_ai: note.by_ai, created_at: new Date().toISOString() };
@@ -143,7 +153,7 @@ export async function sendMondayReports(db: SupabaseClient, now = new Date(), pe
   const { data } = await db
     .from("businesses")
     .select("*")
-    .in("plan", ["trial", "growth"])
+    .in("plan", ["trial", "pro", "growth"])
     .eq("onboarding_complete", true)
     .is("suspended_at", null)
     .limit(500)
@@ -152,19 +162,25 @@ export async function sendMondayReports(db: SupabaseClient, now = new Date(), pe
   for (const business of data ?? []) {
     if (sent >= perRun) break;
     const local = DateTime.fromJSDate(now, { zone: business.timezone || "Europe/London" });
-    if (local.weekday !== 1 || local.hour < 8 || !hasAdvisors(business, now)) continue;
+    if (local.weekday !== 1 || local.hour < 8 || !hasOwnerJo(business, now)) continue;
     const since = local.startOf("day").toUTC().toISO()!;
     const { count } = await db.from("advisor_notes").select("id", { count: "exact", head: true }).eq("business_id", business.id).gte("created_at", since);
     if (count) continue;
     const insights = await loadInsights(db, business, now);
-    const [penny] = await Promise.all([writeNote(db, business, "penny", insights), writeNote(db, business, "gaffer", insights)]);
-    const ideas = insights.suggestions.length;
-    await pushToUsers(db, business.id, [business.owner_id], {
-      title: "Your Monday report",
-      body: `${penny.body.slice(0, 140)}${penny.body.length > 140 ? "…" : ""}${ideas ? ` ${ideas} suggestion${ideas === 1 ? "" : "s"} from Penny and Frank.` : ""}`,
-      url: "/app/money",
-      tag: "monday-report",
-    }).catch((err) => console.error("Monday report alert failed", err));
+    let body: string;
+    if (hasAdvisors(business, now)) {
+      // Growth: The Books and The Gaffer each write their note.
+      const [penny] = await Promise.all([writeNote(db, business, "penny", insights), writeNote(db, business, "gaffer", insights)]);
+      const ideas = insights.suggestions.length;
+      body = `${penny.body.slice(0, 140)}${penny.body.length > 140 ? "…" : ""}${ideas ? ` ${ideas} suggestion${ideas === 1 ? "" : "s"} from Penny and Frank.` : ""}`;
+    } else {
+      // Pro: JobBrief, the plain Monday summary (no AI).
+      body = mondayBrief(insights.figures);
+      await db.from("advisor_notes").insert({ business_id: business.id, advisor: "penny", body, by_ai: false, check_note: "jobbrief", facts: {} });
+    }
+    await pushToUsers(db, business.id, [business.owner_id], { title: "Your Monday Brief", body, url: "/app/money", tag: "monday-report" }).catch((err) =>
+      console.error("Monday report alert failed", err),
+    );
     sent++;
   }
   return { sent };

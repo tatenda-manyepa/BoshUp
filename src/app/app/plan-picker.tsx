@@ -21,9 +21,10 @@ export function PlanPicker({ current }: { current?: PaidPlan | null }) {
             {fmtPounds(p.pence)}
             <span className="ml-1 font-sans text-sm font-medium tracking-normal text-muted">a month</span>
           </p>
-          <ul className="mt-4 flex-1 space-y-2 text-sm">
+          <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted">What you get</p>
+          <ul className="mt-2 flex-1 space-y-2 text-sm">
             {p.features.map((f) => (
-              <li key={f} className="flex gap-2">
+              <li key={f} className={`flex gap-2 ${/The Gaffer|The Books/.test(f) ? "font-semibold text-ink" : ""}`}>
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sun-600" aria-hidden="true" />
                 {f}
               </li>

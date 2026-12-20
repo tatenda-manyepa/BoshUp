@@ -50,3 +50,33 @@ export async function decideSuggestion(key: string, approve: boolean): Promise<{
   revalidatePath("/app/money");
   return { ok: true, message };
 }
+
+/** "How was last month?": a question for Penny or Frank, answered only from the figures. Up to 20 a day. */
+export async function askAdvisor(advisor: string, question: string): Promise<{ ok: true; note: AdvisorNote } | { ok: false; error: string }> {
+  const { business } = await requireOwner();
+  if (!isAdvisor(advisor) || !hasAdvisors(business)) return { ok: false, error: "The advisors come with the Growth plan." };
+  const q = question.trim().slice(0, 300);
+  if (q.length < 3) return { ok: false, error: "Type a question first." };
+  const db = createAdminClient();
+  const { count } = await db
+    .from("advisor_notes")
+    .select("id", { count: "exact", head: true })
+    .eq("business_id", business.id)
+    .not("question", "is", null)
+    .gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+  if ((count ?? 0) >= 20) return { ok: false, error: "That's today's 20 questions used. Ask again tomorrow." };
+  const insights = await loadInsights(db, business);
+  return { ok: true, note: await writeNote(db, business, advisor, insights, undefined, q) };
+}
+
+/** Penny's settings: already VAT registered, and the tax-pot share the owner chose (with their accountant). */
+export async function saveAdvisorSettings(_prev: unknown, form: FormData): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const { supabase, business } = await requireOwner();
+  const raw = String(form.get("tax_pot_pct") ?? "").trim();
+  const pct = raw === "" ? null : Math.round(Number(raw));
+  if (pct != null && (!Number.isFinite(pct) || pct < 1 || pct > 60)) return { ok: false, error: "Pick a tax pot between 1% and 60%, or leave it empty." };
+  const { error } = await supabase.from("businesses").update({ vat_registered: form.get("vat_registered") === "on", tax_pot_pct: pct }).eq("id", business.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/app/money");
+  return { ok: true, message: "Saved." };
+}

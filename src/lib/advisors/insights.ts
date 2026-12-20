@@ -1,6 +1,9 @@
 import { DateTime } from "luxon";
 import type { WorkingHours } from "@/lib/availability";
-import { owedPence, receivedPence } from "@/lib/payment-rules";
+import { owedPence, receivedBetween, receivedPence } from "@/lib/payment-rules";
+
+/** HMRC's VAT registration threshold (taxable turnover over any rolling 12 months). £90,000 from 1 April 2024, unchanged for 2026/27: check it each April. */
+export const VAT_THRESHOLD_PENCE = 9_000_000;
 
 /**
  * The Books (Penny, money) and The Gaffer (Frank, growth), the Growth plan's advisors.
@@ -39,8 +42,10 @@ export type AdvisorBooking = {
   payment_requested_at?: string | null;
   deposit_status?: string | null;
   deposit_pence?: number | null;
+  paid_at?: string | null;
+  deposit_paid_at?: string | null;
   customers?: { name: string | null } | null;
-  services: { name: string; duration_minutes: number; price_from_pence: number | null; deposit_pence?: number | null } | null;
+  services: { name: string; duration_minutes: number; price_from_pence: number | null; deposit_pence?: number | null; typical_cost_pence?: number | null } | null;
 };
 
 export type InsightInput = {
@@ -54,10 +59,14 @@ export type InsightInput = {
   timezone: string;
   hasReviewLink: boolean;
   unpricedServices: string[];
+  vatRegistered?: boolean;
+  taxPotPct?: number | null;
   now?: Date;
 };
 
-export type ServiceRate = { name: string; jobs: number; avgPence: number; perHourPence: number };
+/** perHourPence is after the service's usual costs when the owner has set them (afterCosts). */
+export type ServiceRate = { name: string; jobs: number; avgPence: number; avgProfitPence: number | null; perHourPence: number; afterCosts: boolean };
+export type MonthFigures = { label: string; jobs: number; pence: number; paidInPence: number; profitPence: number | null };
 
 export type Figures = {
   last30: { jobs: number; pence: number };
@@ -70,6 +79,14 @@ export type Figures = {
   chats: { started: number; booked: number; ratePct: number | null };
   repeat: { customers: number; returning: number; ratePct: number | null };
   feedback: { jobs: number; answered: number; avgRating: number | null };
+  lastMonth: MonthFigures;
+  monthBefore: MonthFigures;
+  /** Next 4 weeks: booked work still to be paid, plus money already owed. Only if every job goes ahead and gets paid. */
+  cashFlow: { weeks: { label: string; jobs: number; pence: number }[]; bookedPence: number; owedPence: number; expectedPence: number };
+  vat: { registered: boolean; turnover12mPence: number; thresholdPence: number; pct: number };
+  taxPot: { pct: number | null; paidInThisMonthPence: number; potPence: number | null; month: string };
+  /** Share of working hours booked in the owner's own diary over the next 14 days. */
+  bookedPct: number | null;
 };
 
 export type Suggestion = {
@@ -106,12 +123,12 @@ export function computeFigures(input: InsightInput): Figures {
   const oldest = owedJobs.reduce((min, b) => Math.min(min, Date.parse(b.payment_requested_at ?? b.starts_at)), t);
 
   // Earnings per hour by service, over 90 days, counting the travel/turnaround buffer as time.
-  const byService = new Map<string, { jobs: number; pence: number; minutes: number }>();
+  const byService = new Map<string, { jobs: number; pence: number; cost: number | null; minutes: number }>();
   for (const b of done.filter(since(90))) {
     if (!b.services) continue;
     const v = jobValue(b);
     if (!v) continue;
-    const s = byService.get(b.services.name) ?? { jobs: 0, pence: 0, minutes: 0 };
+    const s = byService.get(b.services.name) ?? { jobs: 0, pence: 0, cost: b.services.typical_cost_pence ?? null, minutes: 0 };
     s.jobs++;
     s.pence += v;
     s.minutes += b.services.duration_minutes + input.bufferMinutes;
@@ -119,7 +136,17 @@ export function computeFigures(input: InsightInput): Figures {
   }
   const rates = [...byService.entries()]
     .filter(([, s]) => s.jobs >= 2 && s.minutes > 0)
-    .map(([name, s]) => ({ name, jobs: s.jobs, avgPence: Math.round(s.pence / s.jobs), perHourPence: Math.round((s.pence / s.minutes) * 60) }))
+    .map(([name, s]) => {
+      const profit = s.cost != null ? s.pence - s.cost * s.jobs : null;
+      return {
+        name,
+        jobs: s.jobs,
+        avgPence: Math.round(s.pence / s.jobs),
+        avgProfitPence: profit != null ? Math.round(profit / s.jobs) : null,
+        perHourPence: Math.round(((profit ?? s.pence) / s.minutes) * 60),
+        afterCosts: profit != null,
+      };
+    })
     .sort((a, b) => b.perHourPence - a.perHourPence);
 
   // No-shows by service, over 90 days.
@@ -138,6 +165,10 @@ export function computeFigures(input: InsightInput): Figures {
   const today = DateTime.fromJSDate(now, { zone }).startOf("day");
   const openDays = new Set(input.hours.map((h) => h.weekday));
   const quietDays: string[] = [];
+  const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  let openMinutes = 0;
+  let bookedMinutes = 0;
+  const ownLane = (b: AdvisorBooking) => (b.status === "pending" || b.status === "confirmed") && !b.assigned_to && !b.sub_name;
   for (let i = 1; i <= 14; i++) {
     const day = today.plus({ days: i });
     if (!openDays.has(day.weekday)) continue;
@@ -145,8 +176,10 @@ export function computeFigures(input: InsightInput): Figures {
     const end = day.plus({ days: 1 }).toMillis();
     const overlaps = (a: string, b: string) => Date.parse(a) < end && Date.parse(b) > start;
     if (input.timeOff.some((o) => overlaps(o.starts_at, o.ends_at))) continue;
-    const busy = bookings.some((b) => (b.status === "pending" || b.status === "confirmed") && !b.assigned_to && !b.sub_name && Date.parse(b.starts_at) >= start && Date.parse(b.starts_at) < end);
-    if (!busy) quietDays.push(day.toFormat("ccc d LLL"));
+    openMinutes += input.hours.filter((h) => h.weekday === day.weekday).reduce((n, h) => n + Math.max(0, mins(h.end) - mins(h.start)), 0);
+    const jobs = bookings.filter((b) => ownLane(b) && Date.parse(b.starts_at) >= start && Date.parse(b.starts_at) < end);
+    bookedMinutes += jobs.reduce((n, b) => n + (b.services?.duration_minutes ?? 60) + input.bufferMinutes, 0);
+    if (!jobs.length) quietDays.push(day.toFormat("ccc d LLL"));
   }
 
   // Customers due again: last job 11 to 13 months ago (yearly services), and nothing booked since.
@@ -174,13 +207,44 @@ export function computeFigures(input: InsightInput): Figures {
   for (const b of done.filter(since(365))) if (b.customer_id) jobsPerCustomer.set(b.customer_id, (jobsPerCustomer.get(b.customer_id) ?? 0) + 1);
   const returning = [...jobsPerCustomer.values()].filter((n) => n > 1).length;
 
+  // Calendar months, in the business's time.
+  const monthStart = DateTime.fromJSDate(now, { zone }).startOf("month");
+  const month = (from: DateTime, to: DateTime): MonthFigures => {
+    const list = done.filter((b) => Date.parse(b.starts_at) >= from.toMillis() && Date.parse(b.starts_at) < to.toMillis());
+    const costs = list.map((b) => b.services?.typical_cost_pence);
+    const pence = list.reduce((n, b) => n + jobValue(b), 0);
+    return {
+      label: from.toFormat("LLLL yyyy"),
+      jobs: list.length,
+      pence,
+      paidInPence: receivedBetween(bookings, from.toJSDate(), to.toJSDate()).pence,
+      profitPence: list.length && costs.every((c) => c != null) ? pence - costs.reduce((n: number, c) => n + (c ?? 0), 0) : null,
+    };
+  };
+
+  // Cash flow: the next 4 weeks of booked work (less deposits already paid), plus what's owed now.
+  const weekStart = DateTime.fromJSDate(now, { zone }).startOf("week");
+  const weeks = [0, 1, 2, 3].map((w) => {
+    const from = weekStart.plus({ weeks: w });
+    const to = from.plus({ weeks: 1 });
+    const list = bookings.filter((b) => (b.status === "pending" || b.status === "confirmed") && Date.parse(b.starts_at) >= Math.max(from.toMillis(), t) && Date.parse(b.starts_at) < to.toMillis());
+    return { label: `w/c ${from.toFormat("d LLL")}`, jobs: list.length, pence: list.reduce((n, b) => n + Math.max(0, (b.services?.price_from_pence ?? 0) - receivedPence(b)), 0) };
+  });
+  const bookedPence = weeks.reduce((n, w) => n + w.pence, 0);
+  const owedTotal = owedJobs.reduce((n, b) => n + owedPence(b), 0);
+
+  // VAT: what finished jobs were worth over the last 12 months.
+  const turnover = done.filter(since(365)).reduce((n, b) => n + jobValue(b), 0);
+  const paidInThisMonth = receivedBetween(bookings, monthStart.toJSDate(), now).pence;
+  const potPct = input.taxPotPct ?? null;
+
   const fb = input.feedback.filter((f) => Date.parse(f.created_at) >= t - 90 * DAY);
   const rated = fb.filter((f) => f.rating != null);
 
   return {
     last30: sum(done.filter(since(30))),
     prev30: sum(done.filter(since(60, 30))),
-    owed: { pence: owedJobs.reduce((n, b) => n + owedPence(b), 0), jobs: owedJobs.length, oldestDays: owedJobs.length ? Math.floor((t - oldest) / DAY) : 0, ids: owedJobs.map((b) => b.id) },
+    owed: { pence: owedTotal, jobs: owedJobs.length, oldestDays: owedJobs.length ? Math.floor((t - oldest) / DAY) : 0, ids: owedJobs.map((b) => b.id) },
     rates,
     noShows,
     quietDays,
@@ -188,6 +252,12 @@ export function computeFigures(input: InsightInput): Figures {
     chats: { started, booked: Math.min(bookedByAssistant, started), ratePct: started ? pct(Math.min(bookedByAssistant, started), started) : null },
     repeat: { customers: jobsPerCustomer.size, returning, ratePct: jobsPerCustomer.size ? pct(returning, jobsPerCustomer.size) : null },
     feedback: { jobs: done.filter(since(90)).length, answered: fb.length, avgRating: rated.length ? Math.round((rated.reduce((n, f) => n + (f.rating ?? 0), 0) / rated.length) * 10) / 10 : null },
+    lastMonth: month(monthStart.minus({ months: 1 }), monthStart),
+    monthBefore: month(monthStart.minus({ months: 2 }), monthStart.minus({ months: 1 })),
+    cashFlow: { weeks, bookedPence, owedPence: owedTotal, expectedPence: bookedPence + owedTotal },
+    vat: { registered: Boolean(input.vatRegistered), turnover12mPence: turnover, thresholdPence: VAT_THRESHOLD_PENCE, pct: pct(turnover, VAT_THRESHOLD_PENCE) },
+    taxPot: { pct: potPct, paidInThisMonthPence: paidInThisMonth, potPence: potPct ? Math.round((paidInThisMonth * potPct) / 100) : null, month: monthStart.toFormat("LLLL") },
+    bookedPct: openMinutes ? Math.min(100, pct(bookedMinutes, openMinutes)) : null,
   };
 }
 
@@ -216,7 +286,7 @@ export function suggestions(f: Figures, input: Pick<InsightInput, "hasReviewLink
         key: `rate:${low.name}`,
         advisor: "penny",
         title: `Look at the price of ${low.name}`,
-        why: `Counting travel and turnaround time, ${low.name} earns about ${money(low.perHourPence)} an hour (${low.jobs} jobs), while ${top.name} earns about ${money(top.perHourPence)} an hour (${top.jobs} jobs).`,
+        why: `Counting travel and turnaround time${low.afterCosts && top.afterCosts ? " and your usual costs" : ""}, ${low.name} earns about ${money(low.perHourPence)} an hour (${low.jobs} jobs), while ${top.name} earns about ${money(top.perHourPence)} an hour (${top.jobs} jobs).`,
         action: { kind: "open", label: "Open your prices", href: "/app/settings/services" },
       });
     }
@@ -229,6 +299,31 @@ export function suggestions(f: Figures, input: Pick<InsightInput, "hasReviewLink
       title: `Take a deposit for ${worst.name}`,
       why: `${worst.noShows} of the last ${worst.jobs} ${worst.name} bookings were no-shows (${worst.ratePct}%). A small deposit usually cuts that down.`,
       action: { kind: "open", label: "Set a deposit", href: "/app/settings/services" },
+    });
+  }
+  if (!f.vat.registered && f.vat.pct >= 75) {
+    out.push({
+      key: `vat:${Math.floor(f.vat.pct / 5) * 5}`,
+      advisor: "penny",
+      title: f.vat.pct >= 100 ? "You may need to register for VAT" : "Keep an eye on VAT",
+      why: `Your finished jobs over the last 12 months are worth about ${money(f.vat.turnover12mPence)}, ${f.vat.pct}% of the ${money(f.vat.thresholdPence)} VAT registration threshold. Have a word with your accountant about when to register.`,
+      action: { kind: "open", label: "I'm already VAT registered", href: "/app/money#penny-settings" },
+    });
+  }
+  if (f.taxPot.pct == null) {
+    out.push({
+      key: "taxpot:setup",
+      advisor: "penny",
+      title: "Set up a tax pot",
+      why: "Putting a share of every payment aside means the tax bill is never a shock. Ask your accountant what share suits you, then set it below and Penny reminds you each month.",
+      action: { kind: "open", label: "Set my tax pot", href: "/app/money#penny-settings" },
+    });
+  } else if (f.taxPot.potPence && f.taxPot.potPence > 0) {
+    out.push({
+      key: `taxpot:${f.taxPot.month}:${f.taxPot.potPence}`,
+      advisor: "penny",
+      title: `Put ${money(f.taxPot.potPence)} in your tax pot`,
+      why: `You've been paid ${money(f.taxPot.paidInThisMonthPence)} through BoshUp! in ${f.taxPot.month} so far, and your tax pot is set to ${f.taxPot.pct}%. Add any cash or bank payments you took outside BoshUp! too.`,
     });
   }
   if (input.unpricedServices.length) {
@@ -249,6 +344,15 @@ export function suggestions(f: Figures, input: Pick<InsightInput, "hasReviewLink
       title: `Fill ${f.quietDays.length} quiet days`,
       why: `Nothing's booked yet on ${list(f.quietDays.slice(0, 4))}${f.quietDays.length > 4 ? " and more" : ""}. Share your booking page on your WhatsApp status or social media to bring work in.`,
       action: { kind: "open", label: "Get your booking page link", href: "/app/settings" },
+    });
+  }
+  if (f.bookedPct != null && f.bookedPct >= 85 && f.last30.jobs >= 5 && f.last30.jobs >= f.prev30.jobs) {
+    out.push({
+      key: `prices:${Math.floor(f.bookedPct / 5) * 5}:${f.last30.jobs}`,
+      advisor: "gaffer",
+      title: "Time to look at your prices",
+      why: `${f.bookedPct}% of your working hours in the next 14 days are booked, and you did ${f.last30.jobs} jobs in the last 30 days (${f.prev30.jobs} the 30 before). When you're this busy, a small price rise usually costs you very little work.`,
+      action: { kind: "open", label: "Open your prices", href: "/app/settings/services" },
     });
   }
   if (f.dueAgain.customers > 0) {
@@ -285,42 +389,82 @@ export function suggestions(f: Figures, input: Pick<InsightInput, "hasReviewLink
 export function advisorFacts(advisor: Advisor, f: Figures, s: Suggestion[]) {
   const mine = s.filter((x) => x.advisor === advisor).map(({ title, why }) => ({ title, why }));
   return advisor === "penny"
-    ? { last30: f.last30, prev30: f.prev30, owed: { pence: f.owed.pence, jobs: f.owed.jobs, oldestDays: f.owed.oldestDays }, rates: f.rates, noShows: f.noShows, suggestions: mine }
-    : { quietDays: f.quietDays, dueAgain: f.dueAgain, chats: f.chats, repeat: f.repeat, feedback: f.feedback, jobsLast30: f.last30.jobs, jobsPrev30: f.prev30.jobs, suggestions: mine };
+    ? {
+        last30: f.last30,
+        prev30: f.prev30,
+        lastMonth: f.lastMonth,
+        monthBefore: f.monthBefore,
+        owed: { pence: f.owed.pence, jobs: f.owed.jobs, oldestDays: f.owed.oldestDays },
+        rates: f.rates,
+        noShows: f.noShows,
+        cashFlow: f.cashFlow,
+        vat: f.vat,
+        taxPot: f.taxPot,
+        suggestions: mine,
+      }
+    : {
+        quietDays: f.quietDays,
+        bookedPct: f.bookedPct,
+        dueAgain: f.dueAgain,
+        chats: f.chats,
+        repeat: f.repeat,
+        feedback: f.feedback,
+        last30: f.last30,
+        prev30: f.prev30,
+        lastMonth: { label: f.lastMonth.label, jobs: f.lastMonth.jobs, pence: f.lastMonth.pence },
+        monthBefore: { label: f.monthBefore.label, jobs: f.monthBefore.jobs, pence: f.monthBefore.pence },
+        suggestions: mine,
+      };
 }
 
-/** Every number the figures allow: pence also as whole pounds, so "£80" matches 8000. */
-function allowedNumbers(facts: unknown): Set<number> {
-  const out = new Set<number>();
+/**
+ * The numbers the figures allow, by kind: pounds only from amounts in pence, percentages
+ * only from percentage fields (or the evidence text), anything else from any number.
+ */
+function allowedNumbers(facts: unknown) {
+  const any = new Set<number>();
+  const pounds = new Set<number>();
+  const percents = new Set<number>();
+  const fromText = (v: string) => {
+    const clean = v.replace(/,(?=\d{3})/g, "");
+    for (const m of clean.matchAll(/(£?)(\d+(?:\.\d+)?)(%?)/g)) {
+      const n = Number(m[2]);
+      any.add(n);
+      if (m[1]) pounds.add(n);
+      if (m[3]) percents.add(n);
+    }
+  };
   const walk = (v: unknown, key = "") => {
     if (typeof v === "number") {
-      out.add(v);
+      any.add(v);
       if (/pence/i.test(key)) {
-        out.add(Math.round(v / 100));
-        out.add(Math.round(v) / 100);
+        pounds.add(Math.round(v / 100));
+        pounds.add(Math.round(v) / 100);
+        any.add(Math.round(v / 100));
       }
+      if (/pct/i.test(key)) percents.add(v);
     } else if (typeof v === "string") {
-      for (const m of v.replace(/,(?=\d{3})/g, "").matchAll(/\d+(?:\.\d+)?/g)) out.add(Number(m[0]));
+      fromText(v);
     } else if (Array.isArray(v)) {
-      out.add(v.length);
+      any.add(v.length);
       v.forEach((x) => walk(x, key));
     } else if (v && typeof v === "object") {
       for (const [k, x] of Object.entries(v)) walk(x, k);
     }
   };
   walk(facts);
-  for (const n of [7, 12, 14, 30, 60, 90, 365]) out.add(n); // the periods the page names
-  return out;
+  for (const n of [4, 7, 12, 14, 30, 60, 90, 365]) any.add(n); // the periods the page names
+  return { any, pounds, percents };
 }
 
-/** Numbers in the AI's note that don't come from the figures (dates like "4 Jan" are allowed only if they're in the facts). */
+/** Numbers in the AI's text that don't come from the figures. */
 export function unsupportedNumbers(text: string, facts: unknown): string[] {
   const allowed = allowedNumbers(facts);
   const bad: string[] = [];
-  for (const m of text.replace(/,(?=\d{3})/g, "").matchAll(/£?\d+(?:\.\d+)?%?/g)) {
-    const n = Number(m[0].replace(/[£%]/g, ""));
-    if (n <= 3 && !m[0].startsWith("£") && !m[0].endsWith("%")) continue; // "1 or 2 things", "3 tips"
-    if (!allowed.has(n)) bad.push(m[0]);
+  for (const m of text.replace(/,(?=\d{3})/g, "").matchAll(/(£?)(\d+(?:\.\d+)?)(%?)/g)) {
+    const n = Number(m[2]);
+    const ok = m[1] ? allowed.pounds.has(n) : m[3] ? allowed.percents.has(n) : n <= 3 || allowed.any.has(n);
+    if (!ok) bad.push(m[0]);
   }
   return bad;
 }
@@ -341,4 +485,36 @@ export function plainNote(advisor: Advisor, f: Figures, s: Suggestion[]): string
   }
   const head = f.quietDays.length ? `You've got ${f.quietDays.length} quiet working day${f.quietDays.length === 1 ? "" : "s"} in the next 14.` : "Your next 14 days are looking busy.";
   return mine.length ? `${head} ${mine.length === 1 ? "One idea" : `${mine.length} ideas`} to bring in more work below.` : `${head} Keep it up.`;
+}
+
+/** The few headline figures on each advisor's card. */
+export function advisorStats(advisor: Advisor, f: Figures): { label: string; value: string; note: string }[] {
+  if (advisor === "penny") {
+    const stats = [
+      { label: "Next 4 weeks", value: money(f.cashFlow.expectedPence), note: `${money(f.cashFlow.bookedPence)} booked + ${money(f.cashFlow.owedPence)} owed, if it all gets paid` },
+      {
+        label: f.lastMonth.label,
+        value: money(f.lastMonth.pence),
+        note: f.lastMonth.profitPence != null ? `${f.lastMonth.jobs} jobs · about ${money(f.lastMonth.profitPence)} after usual costs` : `${f.lastMonth.jobs} jobs · add usual costs for profit`,
+      },
+    ];
+    if (f.taxPot.pct != null) stats.push({ label: `Tax pot (${f.taxPot.pct}%)`, value: money(f.taxPot.potPence ?? 0), note: `of ${money(f.taxPot.paidInThisMonthPence)} paid in ${f.taxPot.month}` });
+    else if (!f.vat.registered) stats.push({ label: "VAT threshold", value: `${f.vat.pct}%`, note: `${money(f.vat.turnover12mPence)} of ${money(f.vat.thresholdPence)} over 12 months` });
+    return stats;
+  }
+  return [
+    { label: "Next 14 days", value: f.bookedPct == null ? "–" : `${f.bookedPct}%`, note: f.quietDays.length ? `booked · ${f.quietDays.length} quiet day${f.quietDays.length === 1 ? "" : "s"}` : "booked · no quiet days" },
+    { label: "Last 30 days", value: `${f.last30.jobs} jobs`, note: `${f.prev30.jobs} the 30 days before` },
+    { label: "Chats to bookings", value: f.chats.ratePct == null ? "–" : `${f.chats.ratePct}%`, note: `${f.chats.booked} of ${f.chats.started} in 30 days` },
+  ];
+}
+
+/** JobBrief (Pro): the plain Monday summary, worked out in code. */
+export function mondayBrief(f: Figures): string {
+  const week = f.cashFlow.weeks[0];
+  const parts = [`This week: ${week.jobs} job${week.jobs === 1 ? "" : "s"} booked, worth ${money(week.pence)}.`];
+  if (f.owed.jobs) parts.push(`${money(f.owed.pence)} still owed by ${f.owed.jobs} customer${f.owed.jobs === 1 ? "" : "s"}.`);
+  if (f.quietDays.length) parts.push(`Quiet days ahead: ${list(f.quietDays.slice(0, 3))}.`);
+  parts.push(`Last 30 days: ${f.last30.jobs} job${f.last30.jobs === 1 ? "" : "s"}, ${money(f.last30.pence)}.`);
+  return parts.join(" ");
 }

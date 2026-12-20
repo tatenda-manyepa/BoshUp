@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advisorFacts, computeFigures, offLimits, plainNote, suggestions, unsupportedNumbers, type AdvisorBooking, type InsightInput } from "./insights";
+import { advisorFacts, advisorStats, computeFigures, offLimits, plainNote, suggestions, unsupportedNumbers, type AdvisorBooking, type InsightInput } from "./insights";
 
 const NOW = new Date("2027-01-11T08:00:00Z"); // Monday
 const DAY = 86_400_000;
@@ -97,6 +97,66 @@ describe("advisor figures", () => {
   });
 });
 
+describe("Penny's money figures", () => {
+  it("profit per hour uses the service's usual costs", () => {
+    const costly = { ...bathroom, typical_cost_pence: 8000 };
+    const b = [job({}), job({}), job({ services: costly }), job({ services: costly })];
+    const f = computeFigures(input(b));
+    const bath = f.rates.find((r) => r.name === "Bathroom refit")!;
+    expect(bath).toMatchObject({ afterCosts: true, avgProfitPence: 12000, perHourPence: 1455 }); // £120 over 495 min
+    expect(f.rates.find((r) => r.name === "Boiler service")!.afterCosts).toBe(false);
+  });
+
+  it("last calendar month with profit when every job has usual costs", () => {
+    const withCost = { ...boiler, typical_cost_pence: 2000 };
+    const f = computeFigures(input([job({ starts_at: "2026-12-10T10:00:00Z", services: withCost }), job({ starts_at: "2026-12-20T10:00:00Z", services: withCost })]));
+    expect(f.lastMonth).toMatchObject({ label: "December 2026", jobs: 2, pence: 16000, profitPence: 12000 });
+  });
+
+  it("cash flow: booked work over the next 4 weeks, less deposits paid, plus money owed", () => {
+    const b = [
+      job({ status: "confirmed", starts_at: "2027-01-13T10:00:00Z" }),
+      job({ status: "confirmed", starts_at: "2027-01-20T10:00:00Z", deposit_status: "paid", deposit_pence: 2000 }),
+      job({ status: "confirmed", starts_at: "2027-03-01T10:00:00Z" }), // too far ahead
+      job({ payment_status: "requested", amount_due_pence: 5000, payment_requested_at: ago(1) }),
+    ];
+    const f = computeFigures(input(b));
+    expect(f.cashFlow.weeks.map((w) => [w.label, w.pence])).toEqual([["w/c 11 Jan", 8000], ["w/c 18 Jan", 6000], ["w/c 25 Jan", 0], ["w/c 1 Feb", 0]]);
+    expect(f.cashFlow).toMatchObject({ bookedPence: 14000, owedPence: 5000, expectedPence: 19000 });
+  });
+
+  it("VAT watch near the £90,000 threshold, unless already registered", () => {
+    const big = { ...boiler, price_from_pence: 800000 };
+    const b = Array.from({ length: 10 }, (_, i) => job({ starts_at: ago(20 + i * 30), services: big }));
+    const f = computeFigures(input(b));
+    expect(f.vat).toMatchObject({ turnover12mPence: 8000000, pct: 89 });
+    expect(suggestions(f, input(b)).find((s) => s.key.startsWith("vat:"))?.title).toBe("Keep an eye on VAT");
+    const registered = computeFigures(input(b, { vatRegistered: true }));
+    expect(suggestions(registered, input(b)).some((s) => s.key.startsWith("vat:"))).toBe(false);
+  });
+
+  it("tax pot: asks to set one up, then says what to put aside this month", () => {
+    expect(suggestions(computeFigures(input([])), input([])).some((s) => s.key === "taxpot:setup")).toBe(true);
+    const paid = job({ payment_status: "paid", paid_pence: 40000, paid_at: "2027-01-05T10:00:00Z" });
+    const f = computeFigures(input([paid], { taxPotPct: 25 }));
+    expect(f.taxPot).toMatchObject({ pct: 25, paidInThisMonthPence: 40000, potPence: 10000, month: "January" });
+    expect(suggestions(f, input([])).find((s) => s.key.startsWith("taxpot:January"))?.title).toBe("Put £100 in your tax pot");
+    expect(advisorStats("penny", f)[2]).toMatchObject({ label: "Tax pot (25%)", value: "£100" });
+  });
+});
+
+describe("Frank's growth figures", () => {
+  it("suggests a price review when the diary is nearly full and work is growing", () => {
+    // Every weekday 09:00-17:00 for the next 14 days filled with 8h jobs.
+    const days = Array.from({ length: 14 }, (_, i) => new Date(NOW.getTime() + (i + 1) * DAY)).filter((d) => d.getUTCDay() >= 1 && d.getUTCDay() <= 5);
+    const full = { ...boiler, duration_minutes: 465 };
+    const b = [...days.map((d) => job({ status: "confirmed", starts_at: new Date(d.setUTCHours(9)).toISOString(), services: full })), ...Array.from({ length: 6 }, () => job({}))];
+    const f = computeFigures(input(b));
+    expect(f.bookedPct).toBe(100);
+    expect(suggestions(f, input(b)).find((s) => s.key.startsWith("prices:"))?.title).toBe("Time to look at your prices");
+  });
+});
+
 describe("advisor note checks", () => {
   const owed = job({ payment_status: "requested", amount_due_pence: 12000, payment_requested_at: ago(4) });
   const f = computeFigures(input([job({}), owed]));
@@ -104,6 +164,10 @@ describe("advisor note checks", () => {
 
   it("allows numbers from the figures, in pounds or pence", () => {
     expect(unsupportedNumbers("You're owed £120 by 1 customer, the oldest from 4 days ago.", facts)).toEqual([]);
+  });
+
+  it("a percentage must be a real percentage, not just any number in the figures", () => {
+    expect(unsupportedNumbers("Up 4%.", facts)).toEqual(["4%"]);
   });
 
   it("catches made-up numbers and forecasts", () => {
@@ -119,5 +183,13 @@ describe("advisor note checks", () => {
   it("has a plain note when there's no AI note", () => {
     expect(plainNote("penny", f, [])).toContain("Nothing needs your attention");
     expect(plainNote("gaffer", f, [])).toMatch(/quiet working days|busy/);
+  });
+});
+
+describe("JobBrief", () => {
+  it("sums up the week in plain words", async () => {
+    const { mondayBrief } = await import("./insights");
+    const b = [job({ status: "confirmed", starts_at: "2027-01-13T10:00:00Z" }), job({ payment_status: "requested", amount_due_pence: 5000, payment_requested_at: ago(2) })];
+    expect(mondayBrief(computeFigures(input(b)))).toMatch(/^This week: 1 job booked, worth £80\. £50 still owed by 1 customer\. Quiet days ahead: .+\. Last 30 days: 1 job, £50\.$/);
   });
 });

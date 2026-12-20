@@ -9,6 +9,10 @@ import { CancelButton, RefundButton } from "../booking-actions";
 import { smsConfigured } from "@/lib/sms";
 import { doerLabel, inviteState } from "@/lib/team";
 import { NewBooking } from "./new-booking";
+import { CalendarLink } from "../calendar-link";
+import { Directions } from "../directions";
+import { calendarToken, feedUrls } from "@/lib/calendar-feed";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { GetPaid } from "../get-paid";
 import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
 import { PassOn, TellCustomer } from "./pass-on";
@@ -23,6 +27,7 @@ type Row = {
   status: string;
   source: string;
   postcode: string | null;
+  address: string | null;
   lat: number | null;
   lng: number | null;
   job_details: string | null;
@@ -53,7 +58,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
 
   let query = supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, status, source, postcode, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)")
+    .select("id, starts_at, ends_at, status, source, postcode, address, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)")
     .eq("business_id", business.id)
     .gte("starts_at", weekStart.toUTC().toISO()!)
     .lt("starts_at", weekEnd.toUTC().toISO()!)
@@ -72,6 +77,8 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
   const { data: stripeAcct } = isOwner ? await supabase.from("stripe_connect_accounts").select("charges_enabled").eq("business_id", business.id).maybeSingle<{ charges_enabled: boolean }>() : { data: null };
   const stripeReady = Boolean(stripeAcct?.charges_enabled);
   const now = DateTime.now().toMillis();
+  // This person's private "Add to my phone calendar" link.
+  const calToken = await calendarToken(createAdminClient(), business.id, userId);
   const waConnected = waAccount?.status === "connected";
   const smsOn = smsConfigured();
   const invited = (invites ?? []).filter((i) => inviteState(i) === "ok").map((i) => i.display_name || i.email || i.phone || "Someone");
@@ -102,6 +109,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
         <Link className="btn-secondary px-3 py-1.5" href={href(weekStart.minus({ weeks: 1 }))}>← Previous</Link>
         <Link className="btn-secondary px-3 py-1.5" href="/app/diary">This week</Link>
         <Link className="btn-secondary px-3 py-1.5" href={href(weekStart.plus({ weeks: 1 }))}>Next →</Link>
+        {calToken && <CalendarLink urls={feedUrls(calToken)} />}
         <Link className="ml-auto text-muted hover:text-ink" href={`/app/diary?week=${weekStart.toISODate()}${showCancelled ? "" : "&cancelled=1"}${view !== (isOwner ? "all" : "me") ? `&who=${encodeURIComponent(view)}` : ""}`}>
           {showCancelled ? "Hide cancelled" : "Show cancelled"}
         </Link>
@@ -183,6 +191,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                       </div>
                       <div className="flex items-center gap-3">
                         {b.conversation_id && <Link className="link text-xs" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
+                        {["pending", "confirmed"].includes(b.status) && <Directions place={b} />}
                         {isOwner && ["pending", "confirmed"].includes(b.status) && (
                           <PassOn id={b.id} invited={invited} smsOn={smsOn} waConnected={waConnected} members={team.map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
                         )}

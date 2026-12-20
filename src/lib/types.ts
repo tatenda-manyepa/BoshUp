@@ -67,6 +67,9 @@ export type Business = {
   aftercare_message?: string | null;
   // Batch 1 (migration 0008).
   google_review_url?: string | null;
+  /** Penny: VAT registered already, and the share of money in to put aside for tax (0021). */
+  vat_registered?: boolean;
+  tax_pot_pct?: number | null;
   owner_wa_last_inbound_at?: string | null;
   /** The owner can text their business number to talk to Jo (migration 0009, off by default). */
   owner_whatsapp_chat?: boolean;
@@ -90,6 +93,8 @@ export type Service = {
   deposit_pence: number;
   /** Paid in full when booking: deposit_pence is then the whole price (migration 0017). */
   pay_in_full?: boolean;
+  /** Usual materials, parts and fuel for one job, for Penny's profit per job (migration 0021). */
+  typical_cost_pence?: number | null;
   questions: string[];
   /** Missing on rows from before migration 0007: treat as "any". */
   location?: ServiceLocation;

@@ -11,32 +11,46 @@ export type PaidPlan = "starter" | "pro" | "growth";
 export const TRIAL_DAYS = 7;
 
 export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string; features: string[]; popular?: boolean }[] = [
+  // Same words as the pricing on the product site (index.html): keep the two in step.
   {
     id: "starter",
     name: "Starter",
     pence: 2900,
-    tagline: "Sole traders with a few jobs a week",
-    features: [
-      "WhatsApp booking assistant, day and night",
-      "Every trade you do, one number",
-      "Day-before reminders to customers",
-      "Pre-job checklist and customer feedback",
-    ],
+    tagline: "Stop losing jobs.",
+    features: ["WhatsApp booking assistant", "Missed-call text-back", "BoshUp! app and diary", "One-page trade website with booking", "Business email and hosting", "Set up in about 15 minutes"],
   },
   {
     id: "pro",
     name: "Pro",
     pence: 5900,
-    tagline: "Busy owners who want help and insight",
+    tagline: "Win more work and get paid faster.",
     popular: true,
-    features: ["Everything in Starter", "Deposits paid straight to you", "Aftercare messages for your trade", "Jo, your own assistant", "AI phone answering", "Insights by trade"],
+    features: [
+      "Everything in Starter",
+      "AI answers your calls: 200 minutes a month",
+      "JobQuote: photo-to-quote",
+      "JobPay: deposits, payments, chasing",
+      "JobReviews: Google review requests",
+      "JobShow: up to 8 posts a month",
+      "JobBrief: your Monday summary",
+      "Multi-page website",
+    ],
   },
   {
     id: "growth",
     name: "Growth",
     pence: 9900,
-    tagline: "Owners with a team or subcontractors",
-    features: ["Everything in Pro", "The Books and The Gaffer, your money and growth advisors", "Pass jobs to other tradespeople", "Combined dashboard", "The most voice minutes"],
+    tagline: "Run it like a proper business.",
+    features: [
+      "Everything in Pro",
+      "AI answers your calls: 500 minutes a month",
+      "The Gaffer: your AI growth guy",
+      "The Books: your AI money whizz",
+      "Weekly priorities in your Monday Brief",
+      "Accounting and bank connections",
+      "Quarterly review with a real person",
+      "Monthly Growth Clinic",
+    ],
   },
 ];
 
@@ -117,7 +131,7 @@ export function hasOwnerJo(b: BillingFields, now = new Date()): boolean {
   return a.state === "trial" || (a.state === "paid" && a.plan !== "starter");
 }
 
-/** Penny and the Gaffer, the advisors, come with Growth (and the free trial, so everyone can see them). */
+/** The Books and The Gaffer, the advisors, come with Growth (and the free trial, so everyone can see them). */
 export function hasAdvisors(b: BillingFields, now = new Date()): boolean {
   if (isSuspended(b)) return false;
   const a = access(b, now);

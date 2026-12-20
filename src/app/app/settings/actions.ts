@@ -156,6 +156,7 @@ const ServiceForm = z.object({
   questions: z.string().max(1000).optional(),
   location: z.enum(["any", "customer", "business"]).optional().default("any"),
   trade: z.string().trim().max(60).optional(),
+  typical_cost: z.string().optional(),
 });
 
 const pence = (v?: string) => (v == null || v.trim() === "" ? null : Math.round(Number(v) * 100));
@@ -178,6 +179,7 @@ export async function saveService(_prev: ActionResult | null, form: FormData): P
     questions: (s.questions ?? "").split("\n").map((q) => q.trim()).filter(Boolean),
     location: s.location,
     trade: s.trade || null,
+    typical_cost_pence: pence(s.typical_cost),
   };
   // Payment when booking: nothing, a deposit, or the whole (fixed) price. Older forms only send "deposit".
   const upfront = s.upfront ?? ((pence(s.deposit) ?? 0) > 0 ? "deposit" : "none");
@@ -189,7 +191,7 @@ export async function saveService(_prev: ActionResult | null, form: FormData): P
     row.deposit_pence = row.price_from_pence;
     row.pay_in_full = true;
   }
-  if ([row.price_from_pence, row.price_to_pence, row.deposit_pence].some((v) => v != null && (Number.isNaN(v) || v < 0))) {
+  if ([row.price_from_pence, row.price_to_pence, row.deposit_pence, row.typical_cost_pence].some((v) => v != null && (Number.isNaN(v) || v < 0))) {
     return { ok: false, error: "Prices must be numbers." };
   }
   if (upfront === "deposit" && row.deposit_pence < 30) return { ok: false, error: "A deposit needs to be at least 30p." };

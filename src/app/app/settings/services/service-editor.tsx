@@ -40,6 +40,11 @@ function ServiceFields({ s, worksBothWays, trades, assistant, upfrontAllowed }: 
       <label className="text-sm">Price from (£)<input name="price_from" type="number" min={0} step="0.01" defaultValue={pounds(s?.price_from_pence ?? null)} className="input mt-1" /></label>
       <label className="text-sm">Price up to (£, optional)<input name="price_to" type="number" min={0} step="0.01" defaultValue={pounds(s?.price_to_pence ?? null)} className="input mt-1" /></label>
       <UpfrontFields s={s} allowed={upfrontAllowed} />
+      <label className="text-sm sm:col-span-2">
+        Usual costs per job (£, optional)
+        <input name="typical_cost" type="number" min={0} step="0.01" defaultValue={pounds(s?.typical_cost_pence ?? null)} className="input mt-1" placeholder="Materials, parts, fuel" />
+        <span className="hint mt-1 block text-xs">Only you and Penny see this. It lets her work out your profit per job.</span>
+      </label>
       <label className="text-sm sm:col-span-2">Price note (optional)<input name="price_note" defaultValue={s?.price_note ?? ""} className="input mt-1" placeholder="e.g. plus parts, per hour" /></label>
       <label className="text-sm sm:col-span-2">Description (optional)<input name="description" defaultValue={s?.description ?? ""} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">

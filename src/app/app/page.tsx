@@ -11,6 +11,7 @@ import { PushSetup } from "./push-setup";
 import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
 import { GetPaid } from "./get-paid";
+import { Directions } from "./directions";
 import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
 
 export const metadata: Metadata = { title: "Today" };
@@ -22,6 +23,9 @@ type BookingRow = {
   status: string;
   source: string;
   postcode: string | null;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   job_details: string | null;
   conversation_id: string | null;
   assigned_to?: string | null;
@@ -48,7 +52,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   const dayEnd = dayStart.endOf("day");
 
   const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, assigned_to, sub_name, handoff_status, customers(name, phone), services(name)";
-  const todaySelect = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)";
+  const todaySelect = "id, starts_at, ends_at, status, source, postcode, address, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)";
   const [pending, today, handovers, wa, recent] = await Promise.all([
     supabase.from("bookings").select(select).eq("business_id", business.id).eq("status", "pending").order("starts_at").returns<BookingRow[]>(),
     supabase
@@ -219,6 +223,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                         Prep with {aName}
                       </AskJoButton>
                     )}
+                    {b.status === "confirmed" && <Directions place={b} />}
                     {b.status === "confirmed" ? <DoneButtons id={b.id} noShowOnly={isOwner && !(b.deposit_full && b.deposit_status === "paid")} /> : <StatusChip status={b.status} />}
                     {isOwner && b.status !== "no_show" && (b.deposit_full && b.deposit_status === "paid" ? (
                       <span className="chip bg-green-50 text-green-800">Paid in full</span>
