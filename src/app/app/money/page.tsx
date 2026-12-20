@@ -175,46 +175,6 @@ export default async function MoneyPage() {
         </section>
       )}
 
-      {advisors ? (
-        <section className="mt-8">
-          <h2 className="h2 mb-1 flex flex-wrap items-center gap-2">
-            Your advisors <span className="chip bg-brand-700 text-sun-500">Growth plan</span>
-          </h2>
-          <p className="mb-3 text-sm text-muted">
-            The Books (Penny) watches your money and The Gaffer (Frank) helps you grow. They only suggest: nothing happens until you tap.
-            {access(business).state === "trial" && <> You&apos;re trying them free; after your trial they come with Growth (£99 a month).</>}
-          </p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {(["penny", "gaffer"] as const).map((a) => (
-              <AdvisorCard
-                key={a}
-                advisor={a}
-                note={advisors.notes[a] ?? null}
-                fallback={plainNote(a, advisors.figures, advisors.suggestions)}
-                suggestions={advisors.suggestions.filter((x) => x.advisor === a)}
-                stats={advisorStats(a, advisors.figures)}
-              >
-                {a === "penny" && <PennySettings business={business} taxYears={[0, 1].map((back) => taxYearOf(new Date(), tz) - back).map((year) => ({ year, label: taxYearRange(year).label }))} />}
-              </AdvisorCard>
-            ))}
-          </div>
-        </section>
-      ) : (
-        <section className="mt-8">
-          <div className="card flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">
-                Meet The Books and The Gaffer <span className="chip bg-brand-700 text-sun-500">Growth plan</span>
-              </p>
-              <p className="text-sm text-muted">
-                Penny (money) and Frank (growth) are your AI advisors: cash flow, profit per job, tax-pot and VAT reminders, quiet days, customers due again and when to raise your prices, plus a Monday report. Only on Growth (£99 a month); you&apos;re on {planName(business.plan)}.
-              </p>
-            </div>
-            <Link href="/app/settings/billing" className="btn-secondary px-3 py-1.5">See Growth</Link>
-          </div>
-        </section>
-      )}
-
       <h2 className="h2 mb-3 mt-8">What your jobs are worth</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat i={0} label="This week" total={s.thisWeek} note="done" />
@@ -313,6 +273,46 @@ export default async function MoneyPage() {
           </div>
         </section>
       </div>
+
+      {advisors ? (
+        <section className="mt-8">
+          <h2 className="h2 mb-1 flex flex-wrap items-center gap-2">
+            Your advisors <span className="chip bg-brand-700 text-sun-500">Growth plan</span>
+          </h2>
+          <p className="mb-3 text-sm text-muted">
+            The Books (Penny) watches your money and The Gaffer (Frank) helps you grow. They only suggest: nothing happens until you tap.
+            {access(business).state === "trial" && <> You&apos;re trying them free; after your trial they come with Growth (£99 a month).</>}
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {(["penny", "gaffer"] as const).map((a) => (
+              <AdvisorCard
+                key={a}
+                advisor={a}
+                note={advisors.notes[a] ?? null}
+                fallback={plainNote(a, advisors.figures, advisors.suggestions)}
+                suggestions={advisors.suggestions.filter((x) => x.advisor === a)}
+                stats={advisorStats(a, advisors.figures)}
+              >
+                {a === "penny" && <PennySettings business={business} taxYears={[0, 1].map((back) => taxYearOf(new Date(), tz) - back).map((year) => ({ year, label: taxYearRange(year).label }))} />}
+              </AdvisorCard>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="mt-8">
+          <div className="card flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">
+                Meet The Books and The Gaffer <span className="chip bg-brand-700 text-sun-500">Growth plan</span>
+              </p>
+              <p className="text-sm text-muted">
+                Penny (money) and Frank (growth) are your AI advisors: cash flow, profit per job, tax-pot and VAT reminders, quiet days, customers due again and when to raise your prices, plus a Monday report. Only on Growth (£99 a month); you&apos;re on {planName(business.plan)}.
+              </p>
+            </div>
+            <Link href="/app/settings/billing" className="btn-secondary px-3 py-1.5">See Growth</Link>
+          </div>
+        </section>
+      )}
     </>
   );
 }
