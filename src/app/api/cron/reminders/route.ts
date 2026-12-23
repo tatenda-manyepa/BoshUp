@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { launchProblem } from "@/lib/launch-check";
 import { opsAlert } from "@/lib/ops-alert";
 import { recoverMissedMessages } from "@/lib/whatsapp/inbound";
 import { syncCalendars } from "@/lib/google-calendar";
@@ -24,7 +25,7 @@ const KEEP_DELIVERIES_DAYS = 30;
  * day-before reminders, the owner's pre-job checklist, after-job follow-ups
  * Google Calendar sync, reminders for unpaid jobs, the advisors' Monday report, and (hourly) WhatsApp templates
  * kept ready, and quotes waiting to be drafted or approved, and phone calls that never finished. It also answers any customer message that was cut off, and
- * clears old WhatsApp delivery records.
+ * clears old WhatsApp delivery records, and warns KAI-TEQ once a day if the launch date is set without live payments.
  */
 export async function POST(request: Request) {
   const secret = env.cronSecret();
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
       return { error: String(err instanceof Error ? err.message : err) };
     }
   };
-  const [missed, reminders, checklists, followups, jobReminders, calendars, payments, advisors, templates, quotes, calls, tidied] = await Promise.all([
+  const [missed, reminders, checklists, followups, jobReminders, calendars, payments, advisors, templates, quotes, calls, tidied, launch] = await Promise.all([
     settle("missed_messages", () => recoverMissedMessages(db)),
     settle("reminders", () => sendDueReminders(db)),
     settle("checklists", () => sendDueChecklists(db)),
@@ -58,9 +59,14 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
       return { ok: true };
     }),
+    settle("launch", async () => {
+      const problem = launchProblem(env.launchDate(), process.env.STRIPE_SECRET_KEY);
+      if (problem) await opsAlert("launch-payments", "the launch settings aren't ready", problem, 24);
+      return { ok: !problem };
+    }),
   ]);
   // /api/health watches this, so KAI-TEQ finds out if the job ever stops.
   const { error: beat } = await db.from("system_status").upsert({ key: "cron", at: new Date().toISOString() });
   if (beat) console.error("Saving the last run time failed", beat.message);
-  return NextResponse.json({ missed, tidied, reminders, checklists, followups, jobReminders, calendars, payments, advisors, templates, quotes, calls });
+  return NextResponse.json({ missed, tidied, reminders, checklists, followups, jobReminders, calendars, payments, advisors, templates, quotes, calls, launch });
 }
