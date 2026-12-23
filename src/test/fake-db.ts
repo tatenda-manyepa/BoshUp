@@ -177,6 +177,8 @@ class Query implements PromiseLike<{ data: unknown; error: unknown; count?: numb
       rows = [...rows].sort((a, b) => (String(a[o.col]) < String(b[o.col]) ? -1 : String(a[o.col]) > String(b[o.col]) ? 1 : 0) * (o.asc ? 1 : -1));
     }
     if (this.max != null) rows = rows.slice(0, this.max);
+    // Copies, like the real thing: a row read earlier doesn't change under the caller.
+    rows = rows.map((r) => ({ ...r }));
     if (this.mode === "single") return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { message: `expected 1 row, got ${rows.length}` } };
     if (this.mode === "maybe") return { data: rows[0] ?? null, error: null };
     return { data: this.op === "select" || this.returning ? rows : null, error: null };

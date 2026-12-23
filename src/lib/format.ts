@@ -2,7 +2,7 @@ import { DateTime } from "luxon";
 
 export const TZ = "Europe/London";
 
-const HANDOVER_TITLES: Record<string, string> = { no_reply: "A customer needs a reply", busy_chat: "An unusually busy chat", tell_the_customer: "Let a customer know" };
+const HANDOVER_TITLES: Record<string, string> = { no_reply: "A customer needs a reply", busy_chat: "An unusually busy chat", tell_the_customer: "Let a customer know", quote_accepted: "Quote accepted: agree a date" };
 
 /** Heading for something under "Needs you". */
 export function handoverTitle(reason: string): string {

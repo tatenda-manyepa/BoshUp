@@ -11,11 +11,13 @@ import { PlanPicker, PlanSmallPrint } from "./plan-picker";
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const { supabase, business, isOwner } = await requireBusiness();
-  const [{ count: pending }, { count: handovers }] = await Promise.all([
+  const [{ count: pending }, { count: handovers }, { count: quotes }] = await Promise.all([
     supabase.from("bookings").select("id", { count: "exact", head: true }).eq("business_id", business.id).eq("status", "pending"),
     supabase.from("handovers").select("id", { count: "exact", head: true }).eq("business_id", business.id).is("resolved_at", null),
+    // Only the owner can see quotes, so this is 0 for the team.
+    supabase.from("quotes").select("id", { count: "exact", head: true }).eq("business_id", business.id).eq("status", "draft"),
   ]);
-  const needsYou = (pending ?? 0) + (handovers ?? 0);
+  const needsYou = (pending ?? 0) + (handovers ?? 0) + (quotes ?? 0);
   const a = access(business);
   const suspended = isSuspended(business);
   // Hide the app's screens when there's no plan or KAI-TEQ has suspended the account.

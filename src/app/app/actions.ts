@@ -1,4 +1,5 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireBusiness } from "@/lib/auth";
@@ -9,7 +10,9 @@ import { tellDoerCancelled, updateCustomer } from "@/lib/booking-updates";
 import { closeDepositLink } from "@/lib/deposits";
 import { toE164 } from "@/lib/format";
 import { lookupPostcode, normalisePostcode } from "@/lib/geo";
-import type { Booking, Conversation } from "@/lib/types";
+import { draftForChat } from "@/lib/quotes/prepare";
+import { MEDIA_BUCKET, mediaPath, storedMedia } from "@/lib/media";
+import type { Booking, Conversation, Message } from "@/lib/types";
 
 const MAX_PRACTICE_A_DAY = 150;
 
@@ -199,9 +202,41 @@ export async function resolveHandover(id: string): Promise<ActionResult> {
 
 /** Send a message as a pretend customer and get BoshUp!'s real reply. Bookings are marked as tests. */
 export async function sendTestMessage(sessionId: string, body: string): Promise<ActionResult> {
-  const { business } = await requireBusiness();
   const text = body.trim();
   if (!text) return { ok: false, error: "Type a message." };
+  return practise(sessionId, text);
+}
+
+const MAX_PRACTICE_PHOTO = 900 * 1024;
+
+/** A photo in the practise chat (the page shrinks it first), so quotes from photos can be tried without WhatsApp. */
+export async function sendTestPhoto(sessionId: string, form: FormData): Promise<ActionResult> {
+  const { business } = await requireBusiness();
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.type !== "image/jpeg" || file.size === 0 || file.size > MAX_PRACTICE_PHOTO) return { ok: false, error: "That photo couldn't be used. Try another." };
+  const path = mediaPath(business.id, "practice", randomUUID(), file.type);
+  const { error } = await createAdminClient().storage.from(MEDIA_BUCKET).upload(path, await file.arrayBuffer(), { contentType: file.type });
+  if (error) {
+    console.error("Practice photo not saved", error);
+    return { ok: false, error: "That photo didn't upload. Try again." };
+  }
+  return practise(sessionId, "[Sent a photo]", { media: { kind: "image", path, mime: file.type, size: file.size } });
+}
+
+/** After the reply shows: draft the quote asked for in the practise chat, if there is one. */
+export async function draftTestQuote(sessionId: string): Promise<{ quoteId: string | null }> {
+  const { supabase, business } = await requireBusiness();
+  const { data: conversation } = await supabase.from("conversations").select("id").eq("business_id", business.id).eq("channel", "test").eq("external_id", sessionId).maybeSingle();
+  if (!conversation) return { quoteId: null };
+  await draftForChat(createAdminClient(), conversation.id);
+  // Prices are the owner's, so only they get the link (row security hides quotes from the team).
+  const { data: quote } = await supabase.from("quotes").select("id").eq("conversation_id", conversation.id).eq("status", "draft").limit(1).maybeSingle();
+  revalidatePath("/app", "layout");
+  return { quoteId: quote?.id ?? null };
+}
+
+async function practise(sessionId: string, text: string, meta?: Record<string, unknown>): Promise<ActionResult> {
+  const { business } = await requireBusiness();
   if (!/^[a-z0-9-]{8,64}$/.test(sessionId)) return { ok: false, error: "Bad session." };
   const db = createAdminClient();
   // Each practise message costs a real AI reply, so there's a generous daily limit.
@@ -213,6 +248,7 @@ export async function sendTestMessage(sessionId: string, body: string): Promise<
     externalId: sessionId,
     profileName: null,
     body: text,
+    meta,
   });
   if (!stored) return { ok: false, error: "Message not saved." };
   try {
@@ -228,7 +264,15 @@ export async function sendTestMessage(sessionId: string, body: string): Promise<
 export async function resetTestChat(sessionId: string): Promise<ActionResult> {
   const { supabase, business } = await requireBusiness();
   await supabase.from("bookings").update({ status: "cancelled" }).eq("business_id", business.id).eq("source", "test").in("status", ["pending", "confirmed"]);
-  await supabase.from("conversations").delete().eq("business_id", business.id).eq("channel", "test").eq("external_id", sessionId);
+  const { data: conversation } = await supabase.from("conversations").select("id").eq("business_id", business.id).eq("channel", "test").eq("external_id", sessionId).maybeSingle();
+  if (conversation) {
+    const db = createAdminClient();
+    const { data: sent } = await db.from("messages").select("meta").eq("conversation_id", conversation.id).eq("direction", "in").returns<Pick<Message, "meta">[]>();
+    const photos = (sent ?? []).map((m) => storedMedia(m.meta)?.path).filter((p): p is string => Boolean(p?.startsWith(`${business.id}/practice/`)));
+    if (photos.length) await db.storage.from(MEDIA_BUCKET).remove(photos);
+    await db.from("quotes").delete().eq("conversation_id", conversation.id).eq("is_test", true);
+    await supabase.from("conversations").delete().eq("id", conversation.id);
+  }
   revalidatePath("/app", "layout");
   return { ok: true };
 }

@@ -19,7 +19,7 @@ type Row = {
 };
 
 export default async function InboxPage() {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business, isOwner } = await requireBusiness();
   const { data } = await supabase
     .from("conversations")
     .select("id, channel, status, agent_paused, last_message_at, customers(name, phone), messages(body, author, created_at)")
@@ -36,7 +36,7 @@ export default async function InboxPage() {
     <>
       <AutoRefresh />
       <PageHeader title="Inbox" subtitle={`Every WhatsApp chat ${aName} has handled. Jump in any time.`} />
-      <InboxTabs active="chats" />
+      <InboxTabs active="chats" quotes={isOwner} />
       {data?.length ? (
         <div className="card divide-y divide-line p-0">
           {data.map((c) => {

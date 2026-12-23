@@ -17,6 +17,7 @@ export type ExportJob = {
   status: string;
   customers: { name: string | null } | null;
   services: { name: string; trade?: string | null; price_from_pence: number | null; typical_cost_pence?: number | null } | null;
+  quoted_pence?: number | null;
   amount_due_pence?: number | null;
   paid_pence?: number | null;
   paid_at?: string | null;
@@ -38,7 +39,7 @@ const pounds = (p: number | null | undefined) => (p == null ? "" : (p / 100).toF
 export function jobsCsv(jobs: ExportJob[], timezone: string): string {
   const head = ["Date", "Customer", "Service", "Trade", "Status", "Charged (£)", "Received (£)", "Paid by", "Date paid", "Deposit (£)", "Usual costs (£)", "Still owed (£)"];
   const rows = jobs.map((j) => {
-    const charged = j.amount_due_pence ?? j.services?.price_from_pence ?? null;
+    const charged = j.amount_due_pence ?? j.quoted_pence ?? j.services?.price_from_pence ?? null;
     const received = receivedPence(j);
     const owed = j.payment_status === "requested" ? (j.amount_due_pence ?? 0) : 0;
     const method = j.payment_status === "paid" ? (j.payment_method ?? "card") : j.deposit_status === "paid" ? "card (deposit)" : "";

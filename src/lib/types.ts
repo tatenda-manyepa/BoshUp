@@ -70,6 +70,10 @@ export type Business = {
   /** Penny: VAT registered already, and the share of money in to put aside for tax (0021). */
   vat_registered?: boolean;
   tax_pot_pct?: number | null;
+  /** JobQuote: on by default, how long quotes stand, and a standard line for each one (0024). */
+  quotes_enabled?: boolean;
+  quote_valid_days?: number;
+  quote_note?: string | null;
   owner_wa_last_inbound_at?: string | null;
   /** The owner can text their business number to talk to Jo (migration 0009, off by default). */
   owner_whatsapp_chat?: boolean;

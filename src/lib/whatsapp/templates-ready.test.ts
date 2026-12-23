@@ -19,8 +19,8 @@ describe("WhatsApp templates kept ready", () => {
     fake.table("whatsapp_accounts").push({ business_id: "b1", waba_id: "w1", status: "connected", template_statuses: { job_reminder: "APPROVED", job_update: "APPROVED" }, reminder_template_status: "APPROVED" });
     fake.table("whatsapp_secrets").push({ business_id: "b1", access_token: "tok" });
     const r = await keepTemplatesReady(fake as unknown as SupabaseClient, new Date("2026-12-20T21:05:00Z"));
-    expect(created).toEqual(["payment_request"]);
-    expect(r).toEqual({ checked: 1, created: 2 });
+    expect(created).toEqual(["payment_request", "quote_ready"]);
+    expect(r).toEqual({ checked: 1, created: 3 });
     expect(fake.table("whatsapp_accounts")[0].template_statuses).toMatchObject({ job_offer: "APPROVED", payment_request: "PENDING", job_reminder: "APPROVED" });
   });
 

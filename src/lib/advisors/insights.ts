@@ -37,6 +37,7 @@ export type AdvisorBooking = {
   sub_name?: string | null;
   created_at?: string | null;
   payment_status?: string | null;
+  quoted_pence?: number | null;
   amount_due_pence?: number | null;
   paid_pence?: number | null;
   payment_requested_at?: string | null;
@@ -103,7 +104,7 @@ const DAY = 86_400_000;
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 /** What a finished job was worth: money received, else the amount asked for, else the service's "from" price. */
 export function jobValue(b: AdvisorBooking): number {
-  return receivedPence(b) || b.amount_due_pence || b.services?.price_from_pence || 0;
+  return receivedPence(b) || b.amount_due_pence || b.quoted_pence || b.services?.price_from_pence || 0;
 }
 const real = (b: AdvisorBooking) => b.source !== "test";
 
@@ -228,7 +229,7 @@ export function computeFigures(input: InsightInput): Figures {
     const from = weekStart.plus({ weeks: w });
     const to = from.plus({ weeks: 1 });
     const list = bookings.filter((b) => (b.status === "pending" || b.status === "confirmed") && Date.parse(b.starts_at) >= Math.max(from.toMillis(), t) && Date.parse(b.starts_at) < to.toMillis());
-    return { label: `w/c ${from.toFormat("d LLL")}`, jobs: list.length, pence: list.reduce((n, b) => n + Math.max(0, (b.services?.price_from_pence ?? 0) - receivedPence(b)), 0) };
+    return { label: `w/c ${from.toFormat("d LLL")}`, jobs: list.length, pence: list.reduce((n, b) => n + Math.max(0, (b.quoted_pence ?? b.services?.price_from_pence ?? 0) - receivedPence(b)), 0) };
   });
   const bookedPence = weeks.reduce((n, w) => n + w.pence, 0);
   const owedTotal = owedJobs.reduce((n, b) => n + owedPence(b), 0);

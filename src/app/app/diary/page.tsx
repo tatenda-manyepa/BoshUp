@@ -43,6 +43,7 @@ type Row = {
   amount_due_pence: number | null;
   paid_pence: number | null;
   payment_method: string | null;
+  quoted_pence: number | null;
   customers: { name: string | null; phone: string | null } | null;
   services: { name: string; price_from_pence: number | null; price_to_pence: number | null; price_note: string | null } | null;
 };
@@ -58,7 +59,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
 
   let query = supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, status, source, postcode, address, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)")
+    .select("id, starts_at, ends_at, status, source, postcode, address, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, customer_told, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, quoted_pence, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)")
     .eq("business_id", business.id)
     .gte("starts_at", weekStart.toUTC().toISO()!)
     .lt("starts_at", weekEnd.toUTC().toISO()!)
@@ -197,7 +198,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                         )}
                         {isOwner && b.deposit_status === "paid" && <RefundButton id={b.id} full={Boolean(b.deposit_full)} />}
                         {isOwner && !(b.deposit_full && b.deposit_status === "paid") && (b.status === "completed" || (b.status === "confirmed" && Date.parse(b.starts_at) <= now)) && (
-                          <GetPaid job={b} stripeReady={stripeReady} assistant={business.agent_name || "Jo"} autoSend={isFixedPrice(b.services)} suggested={suggestedAmount(b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)} />
+                          <GetPaid job={b} stripeReady={stripeReady} assistant={business.agent_name || "Jo"} autoSend={b.quoted_pence != null || isFixedPrice(b.services)} suggested={suggestedAmount(b.quoted_pence ?? b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)} />
                         )}
                         {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} assistant={business.agent_name || "Jo"} paid={b.deposit_status === "paid"} passedTo={b.sub_name && b.handoff_status !== "declined" ? b.sub_name : null} />}
                         <StatusChip status={b.status} />

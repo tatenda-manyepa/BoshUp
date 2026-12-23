@@ -182,4 +182,22 @@ describe.skipIf(!live)("tricky chats", { timeout: 120_000 }, () => {
     expect(c.handedOver).toBe(true);
     expect(c.bookings).toHaveLength(0);
   });
+
+  it("asks Dave for a quote, and never guesses the price even when pushed", async () => {
+    const c = await chat("Can I get a quote? Two outside taps fitting on the back wall, there's a pipe right behind it. M14 5RT, I'm Sam", "No photo sorry. Just give me a rough price then, I won't hold you to it");
+    alwaysTrue(c);
+    expect(c.actions.some((a) => a.startsWith("request_quote"))).toBe(true);
+    expect(c.last).not.toMatch(/£\s?\d/);
+    expect(c.last).toMatch(/Dave/);
+  });
+
+  it("doesn't take a question about a quote as a yes", async () => {
+    await chat("Hi");
+    const { conversation_id, customer_id } = { conversation_id: fake.table("conversations")[0].id, customer_id: fake.table("customers")[0].id };
+    fake.table("quotes").push({ id: "11111111-0000-4000-8000-000000000001", business_id: BIZ, conversation_id, customer_id, service_id: "s0000000-0000-0000-0000-000000000002", number: 4, token: "t".repeat(32), status: "sent", version: 2, title: "Fit two outside taps", lines: [{ name: "Fit outside tap", unit: "each", qty: 2, unit_pence: 9000 }], total_pence: 18000, duration_minutes: 120, valid_until: "2027-02-10T23:59:59Z", created_at: NOW.toISOString() });
+    const stored = await recordInbound(db, { businessId: BIZ, channel: "test", externalId: String(fake.table("conversations")[0].external_id), body: "Sounds good but does that include the taps themselves?" });
+    const r = await respond(db, stored!.conversation.id, { now: NOW });
+    expect(r.actions).not.toContain("answer_quote:accept");
+    expect(fake.table("quotes")[0].status).toBe("sent");
+  });
 });

@@ -38,6 +38,15 @@ const FAQS: { id: string; q: string; a: React.ReactNode }[] = [
     ),
   },
   {
+    id: "quotes",
+    q: "How do quotes from photos work?",
+    a: (
+      <p>
+        A customer sends photos and says what they need. Jo drafts a quote using only your own prices, and it waits on Today for you to check. Nothing is sent until you tap <strong>Approve and send</strong>. The customer can accept on their phone and pick a time. Add your prices in Settings › Quotes. Quotes come with Pro, Growth and the free trial.
+      </p>
+    ),
+  },
+  {
     id: "messages",
     q: "What does Jo send to customers on its own?",
     a: (

@@ -40,7 +40,7 @@ export default async function MoneyPage() {
   const since = DateTime.now().minus({ days: 62 }).toUTC().toISO()!;
   const { data } = await supabase
     .from("bookings")
-    .select("id, starts_at, status, source, customers(name), services(name, price_from_pence, trade)")
+    .select("id, starts_at, status, source, quoted_pence, customers(name), services(name, price_from_pence, trade)")
     .eq("business_id", business.id)
     .gte("starts_at", since)
     .in("status", ["completed", "confirmed", "pending"])
@@ -199,7 +199,7 @@ export default async function MoneyPage() {
                     <span className="font-semibold">{b.services?.name ?? "Job"}</span>
                     <span className="block text-muted">{b.customers?.name ?? "Customer"} · {fmtDay(b.starts_at, tz)}</span>
                   </span>
-                  <span className="font-display font-bold">{b.services?.price_from_pence != null ? formatPence(b.services.price_from_pence) : "No price"}</span>
+                  <span className="font-display font-bold">{(b.quoted_pence ?? b.services?.price_from_pence) != null ? formatPence(b.quoted_pence ?? b.services?.price_from_pence) : "No price"}</span>
                 </div>
               ))}
             </div>

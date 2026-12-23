@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 /** Four screens, never more. Settings sits behind the gear; features live inside these screens. */
 const LINKS = [
   { href: "/app", label: "Today", icon: "M3 12l9-8 9 8M5 10v10h14V10", also: [] as string[] },
-  { href: "/app/inbox", label: "Inbox", icon: "M4 5h16v11H8l-4 4z", also: ["/app/customers"] },
+  { href: "/app/inbox", label: "Inbox", icon: "M4 5h16v11H8l-4 4z", also: ["/app/customers", "/app/quotes"] },
   { href: "/app/diary", label: "Diary", icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", also: [] },
   { href: "/app/money", label: "Money", icon: "M3 7h18v10H3zM12 15a3 3 0 100-6 3 3 0 000 6zM6 10v.01M18 14v.01", also: [] },
 ];

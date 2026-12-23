@@ -10,6 +10,9 @@ import { distanceKm, kmToMiles, lookupPostcode, normalisePostcode, type LatLng }
 import { formatPence, priceText } from "@/lib/templates";
 import type { Conversation, Customer, Service } from "@/lib/types";
 import { alertOwner } from "@/lib/owner-alert";
+import { requestQuote } from "@/lib/quotes/prepare";
+import { bookable, pounds, quotesOn, type Quote } from "@/lib/quotes/rules";
+import { answerQuote } from "@/lib/quotes/send";
 
 export type ToolContext = {
   db: SupabaseClient;
@@ -20,6 +23,8 @@ export type ToolContext = {
   /** Filled in as tools run, for logging and tests. */
   actions: string[];
 };
+
+const QUOTE_ID = { type: "string", description: "Only when booking a quote the customer has accepted: its quote_id from the context, so the quoted price and time are used" };
 
 const WHERE = {
   type: "string",
@@ -38,6 +43,7 @@ export const TOOLS: Anthropic.Tool[] = [
         service_id: { type: "string", description: "id of the service from the services list" },
         postcode: { type: "string", description: "Customer's full UK postcode, if known" },
         where: WHERE,
+        quote_id: QUOTE_ID,
         date_from: { type: "string", description: "Earliest day wanted, YYYY-MM-DD (optional)" },
         date_to: { type: "string", description: "Latest day wanted, YYYY-MM-DD (optional)" },
         moving_booking_id: { type: "string", description: "When moving an existing booking: its booking_id from get_my_bookings, so its own time doesn't count as taken" },
@@ -58,6 +64,7 @@ export const TOOLS: Anthropic.Tool[] = [
         customer_name: { type: "string" },
         postcode: { type: "string" },
         where: WHERE,
+        quote_id: QUOTE_ID,
         address: { type: "string", description: "First line of address, if given" },
         job_details: { type: "string", description: "Short summary of the job and the answers to the service's questions" },
       },
@@ -135,6 +142,40 @@ export const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+/** Only for businesses with JobQuote switched on. */
+const QUOTE_TOOLS: Anthropic.Tool[] = [
+  {
+    name: "request_quote",
+    description:
+      "Ask the owner for a written quote for this customer. Call it once you know what they need. If a quote is already being prepared, call it again to add what's new, repeating the whole request. The owner checks the quote before the customer gets it. Returns no price.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "The job in 2 to 6 words, e.g. 'Replace bathroom tap'" },
+        request: { type: "string", description: "Everything the customer said about the job: what they want, sizes, numbers, materials, access. Facts only, no prices" },
+        service_id: { type: "string", description: "id of the closest service, if one fits" },
+        postcode: { type: "string", description: "Customer's full UK postcode, if known" },
+        customer_name: { type: "string" },
+      },
+      required: ["title", "request"],
+    },
+  },
+  {
+    name: "answer_quote",
+    description: "Record that the customer clearly accepted or turned down a quote they've been sent. Only when they say so themselves; a question or 'sounds good, but' isn't a yes.",
+    input_schema: {
+      type: "object",
+      properties: {
+        quote_id: { type: "string", description: "The quote_id from the context" },
+        answer: { type: "string", enum: ["accept", "decline"] },
+      },
+      required: ["quote_id", "answer"],
+    },
+  },
+];
+
+export const toolsFor = (ctx: BusinessContext, now: Date): Anthropic.Tool[] => (quotesOn(ctx.business, now) ? [...TOOLS, ...QUOTE_TOOLS] : TOOLS);
+
 type Json = Record<string, unknown>;
 
 function availabilityInput(t: ToolContext, durationMinutes: number, busy: AvailabilityInput["busy"], location: LatLng | null): AvailabilityInput {
@@ -198,8 +239,22 @@ async function resolveLocation(t: ToolContext, postcodeInput: string | undefined
   return { ok: true, location: { lat: found.lat, lng: found.lng }, postcode: found.postcode };
 }
 
+type Accepted = Quote & { duration_minutes: number; total_pence: number };
+
+/** The accepted quote being booked: undefined when there isn't one, or a reason it can't be used. */
+async function acceptedQuote(t: ToolContext, id: unknown): Promise<{ quote?: Accepted; error?: Json }> {
+  if (!id) return {};
+  const { data } = await t.db.from("quotes").select("*").eq("id", String(id)).eq("business_id", t.ctx.business.id).eq("customer_id", t.customer.id).maybeSingle<Quote>();
+  if (!data) return { error: { ok: false, reason: "unknown_quote", message: "Use a quote_id from the context, or leave it out." } };
+  if (data.status !== "accepted") return { error: { ok: false, reason: "quote_not_accepted", message: "They need to accept the quote first (answer_quote)." } };
+  if (!bookable(data)) return { error: { ok: false, reason: "owner_arranges", message: `${t.ctx.business.owner_name || "The owner"} arranges the date for this one. Tell the customer they'll be in touch.` } };
+  return { quote: data as Accepted };
+}
+
 async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
-  const service = t.ctx.services.find((s) => s.id === input.service_id);
+  const { quote, error: quoteError } = await acceptedQuote(t, input.quote_id);
+  if (quoteError) return quoteError;
+  const service = t.ctx.services.find((s) => s.id === (quote?.service_id ?? input.service_id));
   if (!service) return { ok: false, reason: "unknown_service", message: "Use a service id from the services list." };
   const loc = await resolveLocation(t, input.postcode as string | undefined, input.where, service);
   if (!loc.ok) return loc.error;
@@ -216,7 +271,9 @@ async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
   const moving = input.moving_booking_id ? await ownBooking(t, input.moving_booking_id) : null;
   const busy = without(await loadBusy(t.db, b.id, new Date(t.now.getTime() - 86_400_000), horizon), moving);
   const part = (input.part_of_day as string) || "any";
-  const avail = availabilityInput(t, service.duration_minutes, busy, loc.location);
+  // A quoted job takes the time the owner set for it; a booking being moved keeps its own length.
+  const minutes = quote?.duration_minutes ?? (moving ? (Date.parse(moving.ends_at) - Date.parse(moving.starts_at)) / 60_000 : service.duration_minutes);
+  const avail = availabilityInput(t, minutes, busy, loc.location);
   // Route-smart: with a job location, look wider and favour days already working nearby.
   const routeSmart = part === "any" && Boolean(loc.location) && !loc.atBusiness;
   let slots = findSlots({
@@ -250,9 +307,9 @@ async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
   return {
     ok: true,
     service: service.name,
-    duration_minutes: service.duration_minutes,
-    price: priceText(service),
-    deposit: service.deposit_pence > 0 ? formatPence(service.deposit_pence) : null,
+    duration_minutes: minutes,
+    price: quote ? pounds(quote.total_pence) : priceText(service),
+    deposit: service.deposit_pence > 0 ? formatPence(upfrontPence(service, quote)) : null,
     postcode: loc.postcode,
     slots: slots.map((s) => ({ start: s.start, label: s.label, ...(s.nearby ? { nearby: true } : {}) })),
     note: slots.length ? undefined : "No free times in that range. Offer to look at other days, or hand over.",
@@ -264,10 +321,23 @@ function upfrontWords(s: { deposit_pence: number; pay_in_full?: boolean }) {
   return s.pay_in_full ? `the full ${formatPence(s.deposit_pence)} now` : `the ${formatPence(s.deposit_pence)} deposit`;
 }
 
+/** What's paid when booking. On a quote, "paid in full" means the quoted total, and a deposit is never more than it. */
+function upfrontPence(s: Pick<Service, "deposit_pence" | "pay_in_full">, quote?: Accepted): number {
+  if (!quote || s.deposit_pence <= 0) return s.deposit_pence;
+  return s.pay_in_full ? quote.total_pence : Math.min(s.deposit_pence, quote.total_pence);
+}
+
 async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
   const b = t.ctx.business;
-  const service = t.ctx.services.find((s) => s.id === input.service_id);
-  if (!service) return { ok: false, reason: "unknown_service" };
+  const { quote, error: quoteError } = await acceptedQuote(t, input.quote_id);
+  if (quoteError) return quoteError;
+  const listed = t.ctx.services.find((s) => s.id === (quote?.service_id ?? input.service_id));
+  if (!listed) return { ok: false, reason: "unknown_service" };
+  if (quote) {
+    const { data: already } = await t.db.from("bookings").select("id").eq("quote_id", quote.id).in("status", ["pending", "confirmed", "completed"]).limit(1).maybeSingle();
+    if (already) return { ok: false, reason: "already_booked", message: "This quote is already booked. Use get_my_bookings, and move_booking to change the time." };
+  }
+  const service: Service = quote ? { ...listed, duration_minutes: quote.duration_minutes, deposit_pence: upfrontPence(listed, quote) } : listed;
   const loc = await resolveLocation(t, input.postcode as string | undefined, input.where, service);
   if (!loc.ok) return loc.error;
 
@@ -299,6 +369,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
       deposit_full: service.deposit_pence > 0 && Boolean(service.pay_in_full),
       ...(service.deposit_pence > 0 ? { deposit_pence: service.deposit_pence } : {}),
       conversation_id: t.conversation.id,
+      ...(quote ? { quote_id: quote.id, quoted_pence: quote.total_pence } : {}),
     })
     .select("id")
     .single();
@@ -341,7 +412,7 @@ async function bookAppointment(t: ToolContext, input: Json): Promise<Json> {
     status,
     when: label,
     service: service.name,
-    price: priceText(service),
+    price: quote ? pounds(quote.total_pence) : priceText(service),
     deposit: service.deposit_pence > 0 ? formatPence(service.deposit_pence) : null,
     ...(service.pay_in_full && service.deposit_pence > 0 ? { paid_in_full_when_booking: true } : {}),
     ...(depositLink ? { deposit_link: depositLink } : {}),
@@ -538,6 +609,45 @@ async function recordFeedback(t: ToolContext, input: Json): Promise<Json> {
   return { ok: true };
 }
 
+async function askForQuote(t: ToolContext, input: Json): Promise<Json> {
+  const b = t.ctx.business;
+  if (!quotesOn(b, t.now)) return { ok: false, reason: "not_available", message: "Use hand_over_to_owner instead." };
+  const request = String(input.request ?? "").trim().slice(0, 2000);
+  if (!request) return { ok: false, reason: "need_details", message: "Ask what they need first." };
+  const service = t.ctx.services.find((s) => s.id === input.service_id) ?? null;
+  // Out of the area? Better said now than after the owner has priced it.
+  if (isMobileBusiness(b) && !offersBoth(b)) {
+    const loc = await resolveLocation(t, input.postcode as string | undefined, undefined, service ?? ({ location: "any" } as Service));
+    if (!loc.ok) return loc.error;
+  }
+  if (input.postcode || input.customer_name) {
+    const saved = await saveCustomerDetails(t, { postcode: input.postcode, name: input.customer_name });
+    if (!saved.ok) return saved;
+  }
+  const { updated } = await requestQuote(
+    t.db,
+    { business: b, conversationId: t.conversation.id, customerId: t.customer.id, isTest: t.conversation.channel === "test", title: String(input.title ?? "").trim().slice(0, 80) || null, request, postcode: t.customer.postcode, serviceId: service?.id ?? null },
+    t.now,
+  );
+  t.actions.push(`request_quote:${updated ? "updated" : "new"}`);
+  return { ok: true, tell_customer: `${b.owner_name || "The owner"} will check the quote and it'll come to them in this chat. Don't give or guess a price, and don't promise when.` };
+}
+
+async function customerAnswersQuote(t: ToolContext, input: Json): Promise<Json> {
+  const b = t.ctx.business;
+  const { data: quote } = await t.db.from("quotes").select("*").eq("id", String(input.quote_id)).eq("business_id", b.id).eq("customer_id", t.customer.id).maybeSingle<Quote>();
+  if (!quote) return { ok: false, reason: "unknown_quote", message: "Use a quote_id from the context." };
+  if (input.answer !== "accept" && input.answer !== "decline") return { ok: false, reason: "unclear", message: "Ask them whether they'd like to go ahead." };
+  const accept = input.answer === "accept";
+  const r = await answerQuote(t.db, b, quote, accept, quote.version, t.now);
+  if (!r.ok) return { ok: false, reason: r.reason, message: r.error };
+  t.actions.push(`answer_quote:${input.answer}`);
+  if (!accept) return { ok: true, tell_customer: "Thank them for letting you know, and say they're welcome to get in touch any time." };
+  return r.bookable
+    ? { ok: true, quote_id: quote.id, service_id: quote.service_id, total: pounds(quote.total_pence ?? 0), tell_customer: "Thank them, repeat the total, then call check_availability with this quote_id and service_id and offer times." }
+    : { ok: true, total: pounds(quote.total_pence ?? 0), tell_customer: `Thank them, repeat the total, and say ${b.owner_name || "the owner"} has been told and will be in touch to arrange a date.` };
+}
+
 async function handOver(t: ToolContext, input: Json): Promise<Json> {
   const urgent = Boolean(input.urgent) || input.reason === "emergency";
   await t.db.from("handovers").insert({
@@ -580,6 +690,10 @@ export async function runTool(t: ToolContext, name: string, input: Json): Promis
       return handOver(t, input);
     case "record_feedback":
       return recordFeedback(t, input);
+    case "request_quote":
+      return askForQuote(t, input);
+    case "answer_quote":
+      return customerAnswersQuote(t, input);
     default:
       return { ok: false, reason: `Unknown tool ${name}` };
   }

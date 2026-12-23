@@ -35,7 +35,7 @@ export async function loadInsights(db: SupabaseClient, business: Business, now =
     db
       .from("bookings")
       .select(
-        "id, starts_at, status, source, created_by, created_at, customer_id, assigned_to, sub_name, payment_status, amount_due_pence, paid_pence, payment_requested_at, paid_at, deposit_status, deposit_pence, deposit_paid_at, customers(name), services(name, duration_minutes, price_from_pence, deposit_pence, typical_cost_pence)",
+        "id, starts_at, status, source, created_by, created_at, customer_id, assigned_to, sub_name, payment_status, quoted_pence, amount_due_pence, paid_pence, payment_requested_at, paid_at, deposit_status, deposit_pence, deposit_paid_at, customers(name), services(name, duration_minutes, price_from_pence, deposit_pence, typical_cost_pence)",
       )
       .eq("business_id", business.id)
       .gte("starts_at", new Date(t - 400 * DAY).toISOString())

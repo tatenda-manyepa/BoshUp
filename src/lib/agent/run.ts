@@ -10,7 +10,8 @@ import { toClaudeMessages } from "./history";
 import { buildSystemPrompt, buildTurnContext, type PendingFeedback } from "./prompt";
 import { slotLabel } from "@/lib/availability";
 import { automationsFor } from "@/lib/trade-defaults";
-import { TOOLS, runTool, type ToolContext } from "./tools";
+import { quoteNotes } from "@/lib/quotes/chat";
+import { toolsFor, runTool, type ToolContext } from "./tools";
 import { factCheck } from "./fact-check";
 
 const MAX_STEPS = 6;
@@ -75,8 +76,8 @@ export async function runAgent(
 
   const toolCtx: ToolContext = { db, ctx, conversation, customer, now, actions: [] };
   const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: buildSystemPrompt(ctx), cache_control: { type: "ephemeral" } },
-    { type: "text", text: buildTurnContext(now, ctx.business.timezone, customer, await pendingFeedback(db, ctx, customer.id, now)) },
+    { type: "text", text: buildSystemPrompt(ctx, now), cache_control: { type: "ephemeral" } },
+    { type: "text", text: [buildTurnContext(now, ctx.business.timezone, customer, await pendingFeedback(db, ctx, customer.id, now)), ...(await quoteNotes(db, ctx.business, customer.id, now))].join("\n") },
   ];
 
   // Everything a reply may rely on, for the fact check: instructions, the chat, and tool results.
@@ -87,7 +88,7 @@ export async function runAgent(
         model: env.anthropicModel(),
         max_tokens: 700,
         system,
-        tools: TOOLS,
+        tools: toolsFor(ctx, now),
         messages,
       });
 

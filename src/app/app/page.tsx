@@ -12,6 +12,8 @@ import { fmtDayTime, fmtRelative, fmtTime, handoverTitle } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
 import { GetPaid } from "./get-paid";
 import { Directions } from "./directions";
+import { QuoteToApprove } from "./quotes/quote-card";
+import type { Quote } from "@/lib/quotes/rules";
 import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
 
 export const metadata: Metadata = { title: "Today" };
@@ -38,6 +40,7 @@ type BookingRow = {
   amount_due_pence?: number | null;
   paid_pence?: number | null;
   payment_method?: string | null;
+  quoted_pence?: number | null;
   customers: { name: string | null; phone: string | null } | null;
   services: { name: string; price_from_pence?: number | null; price_to_pence?: number | null; price_note?: string | null } | null;
 };
@@ -52,8 +55,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   const dayEnd = dayStart.endOf("day");
 
   const select = "id, starts_at, ends_at, status, source, postcode, job_details, conversation_id, assigned_to, sub_name, handoff_status, customers(name, phone), services(name)";
-  const todaySelect = "id, starts_at, ends_at, status, source, postcode, address, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)";
-  const [pending, today, handovers, wa, recent] = await Promise.all([
+  const todaySelect = "id, starts_at, ends_at, status, source, postcode, address, lat, lng, job_details, conversation_id, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence, deposit_full, payment_status, amount_due_pence, paid_pence, payment_method, quoted_pence, customers(name, phone), services(name, price_from_pence, price_to_pence, price_note)";
+  const [pending, today, handovers, wa, recent, quotes] = await Promise.all([
     supabase.from("bookings").select(select).eq("business_id", business.id).eq("status", "pending").order("starts_at").returns<BookingRow[]>(),
     supabase
       .from("bookings")
@@ -79,6 +82,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
       .order("last_message_at", { ascending: false })
       .limit(5)
       .returns<{ id: string; channel: string; status: string; last_message_at: string; customers: { name: string | null; phone: string | null } | null }[]>(),
+    // Quotes waiting for the owner's yes (team members can't see prices, so they get none).
+    supabase.from("quotes").select("*, customers(name)").eq("business_id", business.id).eq("status", "draft").order("created_at").returns<(Quote & { customers: { name: string | null } | null })[]>(),
   ]);
   // The team: names for "who's doing it", and a team member's own name for the greeting.
   const { data: people } = await supabase.from("business_members").select("user_id, role, display_name").eq("business_id", business.id);
@@ -92,7 +97,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   const connected = wa.data?.status === "connected";
   const jo = hasOwnerJo(business);
   const aName = business.agent_name || "Jo";
-  const needsYou = (pending.data?.length ?? 0) + (handovers.data?.length ?? 0);
+  const needsYou = (pending.data?.length ?? 0) + (handovers.data?.length ?? 0) + (quotes.data?.length ?? 0);
 
   return (
     <>
@@ -175,6 +180,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                 </div>
               </div>
             ))}
+            {quotes.data?.map((q) => <QuoteToApprove key={q.id} quote={q} customer={q.customers?.name ?? null} />)}
             {pending.data?.map((b) => (
               <div key={b.id} className="card flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -232,8 +238,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                         job={b}
                         stripeReady={stripeReady}
                         assistant={aName}
-                        autoSend={isFixedPrice(b.services)}
-                        suggested={suggestedAmount(b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)}
+                        autoSend={b.quoted_pence != null || isFixedPrice(b.services)}
+                        suggested={suggestedAmount(b.quoted_pence ?? b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)}
                       />
                     ))}
                   </div>

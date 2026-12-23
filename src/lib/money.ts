@@ -2,12 +2,13 @@ import { DateTime } from "luxon";
 
 /**
  * Money totals for the Money screen, worked out from bookings and each
- * service's "from" price. Kept free of server code so it can be unit tested.
+ * service's "from" price, or the quoted price when the customer accepted a quote. Kept free of server code so it can be unit tested.
  */
 export type MoneyBooking = {
   starts_at: string;
   status: string;
   source: string;
+  quoted_pence?: number | null;
   services: { name: string; price_from_pence: number | null; trade?: string | null } | null;
 };
 
@@ -17,7 +18,7 @@ const empty = (): Total => ({ pence: 0, jobs: 0, unpriced: 0 });
 
 function add(t: Total, b: MoneyBooking) {
   t.jobs++;
-  const p = b.services?.price_from_pence;
+  const p = b.quoted_pence ?? b.services?.price_from_pence;
   if (p == null) t.unpriced++;
   else t.pence += p;
 }

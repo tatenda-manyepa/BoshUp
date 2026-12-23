@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const { from, to, label } = taxYearRange(year, business.timezone);
   const { data, error } = await supabase
     .from("bookings")
-    .select("starts_at, status, amount_due_pence, paid_pence, paid_at, payment_status, payment_method, deposit_status, deposit_pence, deposit_paid_at, customers(name), services(name, trade, price_from_pence, typical_cost_pence)")
+    .select("starts_at, status, quoted_pence, amount_due_pence, paid_pence, paid_at, payment_status, payment_method, deposit_status, deposit_pence, deposit_paid_at, customers(name), services(name, trade, price_from_pence, typical_cost_pence)")
     .eq("business_id", business.id)
     .neq("source", "test")
     .in("status", ["completed", "no_show"])

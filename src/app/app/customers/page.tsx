@@ -16,7 +16,7 @@ type Row = {
 };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/app/customers">) {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business, isOwner } = await requireBusiness();
   const { q } = await searchParams;
   const search = typeof q === "string" ? q.trim() : "";
   let query = supabase
@@ -35,7 +35,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
   return (
     <>
       <PageHeader title="Inbox" subtitle="Everyone who has messaged or booked." />
-      <InboxTabs active="customers" />
+      <InboxTabs active="customers" quotes={isOwner} />
       <form className="mb-4">
         <input name="q" defaultValue={search} className="input max-w-sm" placeholder="Search name, phone or postcode" />
       </form>

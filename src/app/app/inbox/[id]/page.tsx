@@ -9,6 +9,9 @@ import { fmtDayTime, fmtTime } from "@/lib/format";
 import type { Conversation, Customer, Message } from "@/lib/types";
 import { storedMedia } from "@/lib/media";
 import { Composer } from "./composer";
+import type { Quote } from "@/lib/quotes/rules";
+import { QuoteChip } from "../../quotes/quote-card";
+import { quoteState } from "../../quotes/state";
 import { FlagButton } from "../flag-button";
 import { captionFrom, MediaBubble } from "./media";
 
@@ -19,7 +22,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
   const { supabase, business } = await requireBusiness();
   const { data: conversation } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle<Conversation>();
   if (!conversation) notFound();
-  const [{ data: customer }, { data: messages }, { data: bookings }, { data: flags }] = await Promise.all([
+  const [{ data: customer }, { data: messages }, { data: bookings }, { data: flags }, { data: quotes }] = await Promise.all([
     supabase.from("customers").select("*").eq("id", conversation.customer_id).maybeSingle<Customer>(),
     supabase.from("messages").select("*").eq("conversation_id", id).order("created_at").returns<Message[]>(),
     supabase
@@ -29,6 +32,8 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
       .order("starts_at", { ascending: false })
       .returns<{ id: string; starts_at: string; status: string; services: { name: string } | null }[]>(),
     supabase.from("ai_flags").select("message_id").eq("conversation_id", id).eq("source", "owner").returns<{ message_id: string | null }[]>(),
+    // Empty for team members: only the owner sees prices.
+    supabase.from("quotes").select("id, number, title, status, sent_how, valid_until, total_pence").eq("conversation_id", id).order("created_at", { ascending: false }).returns<Pick<Quote, "id" | "number" | "title" | "status" | "sent_how" | "valid_until" | "total_pence">[]>(),
   ]);
   const flagged = new Set((flags ?? []).map((f) => f.message_id));
   const tz = business.timezone;
@@ -36,7 +41,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
       <AutoRefresh seconds={5} />
-      <section className="card flex min-h-[70vh] flex-col">
+      <section className="card flex min-h-[70vh] min-w-0 flex-col">
         <div className="mb-4 flex items-center justify-between border-b border-line pb-4">
           <div>
             <Link href="/app/inbox" className="text-sm text-muted">← Inbox</Link>
@@ -64,7 +69,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
               <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? (m.author === "owner" ? "bg-sun-500 text-ink" : "bg-brand-700 text-white") : "bg-canvas"}`}>
                   {media && <div className="mb-1"><MediaBubble media={media} /></div>}
-                  {text && <p className="whitespace-pre-wrap">{text}</p>}
+                  {text && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>}
                   {buttons.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1" aria-label="Buttons the customer could tap">
                       {buttons.map((b) => <span key={b} className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{b}</span>)}
@@ -109,6 +114,19 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
             <p className="mt-2 text-sm text-muted">None yet.</p>
           )}
         </div>
+        {quotes && quotes.length > 0 && (
+          <div className="card">
+            <h2 className="text-sm font-semibold">Quotes</h2>
+            <ul className="mt-2 space-y-2 text-sm">
+              {quotes.map((q) => (
+                <li key={q.id} className="flex items-center justify-between gap-2">
+                  <Link className="link" href={`/app/quotes/${q.id}`}>{q.title || "New job"}</Link>
+                  <QuoteChip state={quoteState(q)} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </aside>
     </div>
   );

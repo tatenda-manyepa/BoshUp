@@ -5,6 +5,7 @@ import { optKeyword } from "@/lib/job-message-rules";
 import { handleOwnerMessage, isOwnerSender } from "@/lib/owner-whatsapp";
 import { opsAlert } from "@/lib/ops-alert";
 import { alertOwner } from "@/lib/owner-alert";
+import { draftForChat } from "@/lib/quotes/prepare";
 import type { Business, Conversation } from "@/lib/types";
 import { MEDIA_BUCKET, mediaPath, type MediaKind, type StoredMedia } from "@/lib/media";
 import { downloadMedia, markRead, sendImage, waIdToE164 } from "./api";
@@ -237,6 +238,8 @@ async function answer(db: SupabaseClient, business: Business | null, conversatio
   }
   try {
     await respond(db, conversation.id);
+    // A quote asked for in this chat is drafted for the owner once the customer has their reply.
+    await draftForChat(db, conversation.id);
   } catch (err) {
     console.error("Assistant couldn't answer", conversation.id, err);
     if (answering(business, conversation)) {

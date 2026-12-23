@@ -29,6 +29,11 @@ export const JOB_TEMPLATES = {
     body: "Hi {{1}}, thank you for choosing {{2}} for your {{3}}. You can pay securely by card, Apple Pay or Google Pay here: {{4}} Reply here if you have any questions.",
     example: ["Sam", "Dave's Plumbing", "boiler service (£100.00 to pay)", "https://boshup.kai-teq.com/pay/abc123"],
   },
+  /** An approved quote, to the customer: {{1}} their name, {{2}} the business, {{3}} the job, total and last day, {{4}} the link. */
+  quote_ready: {
+    body: "Hi {{1}}, the quote you asked {{2}} for is ready: {{3}}. See what's included and reply to it here: {{4}} Reply here if you have any questions.",
+    example: ["Sam", "Dave's Plumbing", "Replace bathroom tap, £145.00 in total, valid until Thursday 21 January", "https://boshup.kai-teq.com/quote/abc123"],
+  },
 } as const;
 export type JobTemplate = keyof typeof JOB_TEMPLATES;
 const LANG = "en_GB";
