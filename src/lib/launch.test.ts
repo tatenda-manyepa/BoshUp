@@ -39,6 +39,7 @@ const { processWebhook, recoverMissedMessages } = await import("@/lib/whatsapp/i
 const { applySubscription } = await import("@/lib/stripe");
 const { closeDepositLink, settleDeposit } = await import("@/lib/deposits");
 const { checkoutForToken, recordJobPaid, sendDuePaymentReminders } = await import("@/lib/job-payments");
+const { sendDueChecklists, sendDueFollowups } = await import("@/lib/job-messages");
 const { runTool } = await import("@/lib/agent/tools");
 const { loadBusinessContext } = await import("@/lib/data");
 const { updateCustomer } = await import("@/lib/booking-updates");
@@ -171,6 +172,27 @@ describe("customers' payments", () => {
     expect(await checkoutForToken(db, "tok_1")).toEqual({ paid: "bk" });
   });
 
+  it("chases an unpaid job on Pro, but on Starter leaves it to the owner", async () => {
+    session = { id: "cs_2", status: "open", payment_status: "unpaid" };
+    const NOW = new Date("2026-12-10T12:00:00Z");
+    const conversation = { id: "conv", business_id: BIZ, channel: "whatsapp", external_id: "447700900123", last_inbound_at: NOW.toISOString() };
+    fake.table("conversations").push(conversation);
+    fake.table("businesses")[0].plan = "starter";
+    const b = owed();
+    b.conversation_id = "conv";
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    try {
+      expect(await sendDuePaymentReminders(db, NOW)).toEqual({ reminded: 0 });
+      expect([sent, alerts]).toEqual([[], []]);
+      b.payment_reminded_at = null;
+      fake.table("businesses")[0].plan = "pro";
+      expect(await sendDuePaymentReminders(db, NOW)).toEqual({ reminded: 1 });
+      expect(sent[0]).toContain("friendly reminder");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("marking a job as paid in cash closes the card link, and is refused if they've paid by card", async () => {
     session = { id: "cs_2", status: "open", payment_status: "unpaid" };
     const b = owed();
@@ -178,6 +200,20 @@ describe("customers' payments", () => {
     expect(stripeCalls).toContain("POST checkout/sessions/cs_2/expire");
     expect(b.payment_status).toBe("paid");
     await expect(recordJobPaid(db, BIZ, "bk", 8000, "cash")).rejects.toThrow("already paid");
+  });
+});
+
+describe("around the job", () => {
+  const NOW = new Date("2027-01-11T18:00:00Z");
+  it.each([["starter", 0], ["pro", 1], ["growth", 1]])("on %s, sends the checklist and the feedback question: %i", async (plan, n) => {
+    fake.table("businesses")[0].plan = plan;
+    fake.table("conversations").push({ id: "conv", business_id: BIZ, channel: "whatsapp", external_id: "447700900123", last_inbound_at: NOW.toISOString() });
+    const next = booking({ id: "next", starts_at: "2027-01-12T08:00:00.000Z", ends_at: "2027-01-12T09:00:00.000Z" });
+    const done = booking({ id: "done", conversation_id: "conv", starts_at: "2027-01-11T14:00:00.000Z", ends_at: "2027-01-11T15:00:00.000Z" });
+    expect(await sendDueChecklists(db, NOW)).toMatchObject({ checklists: n, failed: 0 });
+    expect(await sendDueFollowups(db, NOW)).toMatchObject({ followups: n, failed: 0 });
+    expect(next.checklist_status === "off").toBe(n === 0);
+    expect(done.followup_status).toBe(n ? "sent" : "off");
   });
 });
 

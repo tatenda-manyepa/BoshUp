@@ -5,6 +5,8 @@ import { Empty, PageHeader } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
 import { fmtDay } from "@/lib/format";
 import { moneySummary, poundsText, type MoneyBooking, type Total } from "@/lib/money";
+import { UpgradePrompt } from "@/components/upgrade-prompt";
+import { moneyPrompt } from "@/lib/upgrade-prompts";
 import { access, hasAdvisors, hasOwnerJo, planName } from "@/lib/plans";
 import { loadInsights } from "@/lib/advisors/run";
 import { advisorStats, plainNote } from "@/lib/advisors/insights";
@@ -118,6 +120,7 @@ export default async function MoneyPage() {
             ))}
           </div>
         )}
+        <UpgradePrompt prompt={moneyPrompt(business.plan, owed.length)} />
         <p className="mt-2 text-xs text-muted">Card payments land in your own Stripe account. Tap <strong>Job done</strong> on Today or in the Diary and your assistant sends the customer a payment link.</p>
       </section>
 

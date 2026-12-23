@@ -5,6 +5,7 @@ import { optKeyword } from "@/lib/job-message-rules";
 import { handleOwnerMessage, isOwnerSender } from "@/lib/owner-whatsapp";
 import { opsAlert } from "@/lib/ops-alert";
 import { alertOwner } from "@/lib/owner-alert";
+import { sendSms } from "@/lib/sms";
 import { draftForChat } from "@/lib/quotes/prepare";
 import type { Business, Conversation } from "@/lib/types";
 import { MEDIA_BUCKET, mediaPath, type MediaKind, type StoredMedia } from "@/lib/media";
@@ -290,6 +291,13 @@ async function recordFailedDelivery(db: SupabaseClient, business: Business | nul
   const e = s.errors?.[0];
   const why = e?.error_data?.details || e?.message || e?.title || "WhatsApp couldn't deliver it";
   await db.from("messages").update({ meta: { ...(m.meta ?? {}), failed: why.slice(0, 300) } }).eq("id", m.id);
+  // Someone who rang may not have WhatsApp: text them instead.
+  const instead = m.meta?.sms_instead as { to?: string; text?: string } | undefined;
+  if (instead?.to && instead.text && (await sendSms(instead.to, instead.text))) {
+    await recordOutbound(db, { id: m.conversation_id, business_id: m.business_id }, "system", "WhatsApp couldn't reach them, so this went by text message instead.");
+    if (typeof m.meta?.call_id === "string") await db.from("voice_calls").update({ followup: "sms" }).eq("id", m.meta.call_id);
+    return;
+  }
   await recordOutbound(db, { id: m.conversation_id, business_id: m.business_id }, "system", `Not delivered: ${why.slice(0, 300)}`);
   if (m.meta?.kind === "reminder" && typeof m.meta.booking_id === "string") {
     await db.from("bookings").update({ reminder_status: "failed" }).eq("id", m.meta.booking_id).eq("business_id", business.id);

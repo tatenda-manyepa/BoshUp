@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pageUrl, productDescription } from "@/lib/business-page";
 import { env } from "@/lib/env";
-import { access, isSuspended, type BillingFields } from "@/lib/plans";
+import { hasAnyPlan, type BillingFields } from "@/lib/plans";
 import { stripe, stripeV2 } from "@/lib/stripe";
 import type { Business } from "@/lib/types";
 
@@ -14,11 +14,9 @@ import type { Business } from "@/lib/types";
 
 export type ConnectRow = { business_id: string; account_id: string; charges_enabled: boolean; details_submitted: boolean };
 
-/** Deposits come with Pro and Growth (and the trial). */
+/** Deposits, or the full price when booking, come with every plan (and the trial). */
 export function hasDeposits(b: BillingFields, now = new Date()): boolean {
-  if (isSuspended(b)) return false;
-  const a = access(b, now);
-  return a.state === "trial" || (a.state === "paid" && a.plan !== "starter");
+  return hasAnyPlan(b, now);
 }
 
 export async function connectAccountFor(db: SupabaseClient, businessId: string): Promise<ConnectRow | null> {

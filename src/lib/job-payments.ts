@@ -4,7 +4,7 @@ import { connectAccountFor } from "@/lib/deposits";
 import { env } from "@/lib/env";
 import { inServiceWindow, recordOutbound } from "@/lib/conversations";
 import { alertOwner } from "@/lib/owner-alert";
-import { access, isSuspended, type BillingFields } from "@/lib/plans";
+import { hasAnyPlan, hasPro, type BillingFields } from "@/lib/plans";
 import { stripe } from "@/lib/stripe";
 import { newToken } from "@/lib/team";
 import type { Business, Conversation } from "@/lib/types";
@@ -16,13 +16,12 @@ import { isPaymentReminderDue, paymentRequestText, paymentTemplateParams, pounds
  * Getting paid after the job. The owner taps "Job done, get paid": BoshUp!
  * sends the customer a link (/pay/<token>) that opens a Stripe checkout on the
  * trader's own account, so the money goes straight to them. Cash and bank
- * transfers are just recorded. One reminder after 3 days if it's still unpaid.
+ * transfers are just recorded. On Pro, one reminder after 3 days if it's still unpaid.
  */
 
-/** Getting paid comes with every plan (and the trial); only deposits upfront are Pro and Growth. */
+/** Getting paid comes with every plan (and the trial). The automatic reminder is Pro (see sendDuePaymentReminders). */
 export function hasPayments(b: BillingFields, now = new Date()): boolean {
-  if (isSuspended(b)) return false;
-  return access(b, now).state !== "ended";
+  return hasAnyPlan(b, now);
 }
 
 export const payLink = (token: string) => `${env.appUrl()}/pay/${token}`;
@@ -237,7 +236,12 @@ export async function jobPaymentSessionCompleted(db: SupabaseClient, s: SessionS
   await markCardPaid(db, bookingId, s);
 }
 
-/** Runs on the 15-minute job: one reminder 3 days after the link, and a nudge to the owner. */
+/**
+ * Runs on the 15-minute job: one reminder 3 days after the link, and a nudge to
+ * the owner. Pro, Growth and the trial; on Starter the owner resends the link
+ * from Money. Starter jobs are still claimed, so they don't hold up the queue
+ * or all get chased at once if the owner moves to Pro later.
+ */
 export async function sendDuePaymentReminders(db: SupabaseClient, now = new Date()): Promise<{ reminded: number }> {
   const cutoff = new Date(now.getTime() - 3 * 86_400_000).toISOString();
   const { data, error } = await db.from("bookings").select(JOB_SELECT).eq("payment_status", "requested").is("payment_reminded_at", null).lte("payment_requested_at", cutoff).limit(50).returns<JobRow[]>();
@@ -255,7 +259,7 @@ export async function sendDuePaymentReminders(db: SupabaseClient, now = new Date
     const { data: claimed } = await db.from("bookings").update({ payment_reminded_at: now.toISOString() }).eq("id", job.id).is("payment_reminded_at", null).select("id").maybeSingle();
     if (!claimed) continue;
     const { data: business } = await db.from("businesses").select("*").eq("id", job.business_id).maybeSingle<Business>();
-    if (!business || !hasPayments(business, now)) continue;
+    if (!business || !hasPro(business, now)) continue;
     const sent = await sendLink(db, business, job, job.amount_due_pence, true);
     await alertOwner(db, business, {
       title: "Still unpaid",

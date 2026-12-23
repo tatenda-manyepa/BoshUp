@@ -1,6 +1,7 @@
 /**
- * Each business's public page, boshup.kai-teq.com/b/<slug>: the address
- * customers can be sent to, and the website Stripe is given.
+ * Each business's booking page, boshup.kai-teq.com/b/<slug>: the address
+ * customers can be sent to, and the link Stripe is given. It isn't a website,
+ * so never call it one to owners.
  */
 
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;

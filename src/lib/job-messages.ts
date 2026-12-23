@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { inServiceWindow, recordOutbound } from "@/lib/conversations";
-import { canAnswerCustomers, hasOwnerJo } from "@/lib/plans";
+import { canAnswerCustomers, hasPro } from "@/lib/plans";
 import { automationsFor } from "@/lib/trade-defaults";
 import type { Business, Conversation } from "@/lib/types";
 import { e164ToWaId, sendTemplate, sendText } from "@/lib/whatsapp/api";
@@ -26,7 +26,8 @@ type ChecklistRow = {
 
 /**
  * The owner's pre-job checklist: one message per business listing the coming
- * jobs and what to bring. Called by the same 15-minute job as reminders.
+ * jobs and what to bring. Pro, Growth and the trial. Called by the same
+ * 15-minute job as reminders.
  */
 export async function sendDueChecklists(db: SupabaseClient, now = new Date()): Promise<Pick<JobMessageRun, "checklists" | "skipped" | "failed">> {
   const run = { checklists: 0, skipped: 0, failed: 0 };
@@ -51,9 +52,11 @@ export async function sendDueChecklists(db: SupabaseClient, now = new Date()): P
     if (!business) continue;
     const allDue = rows.filter((r) => isChecklistDue(r.starts_at, business.timezone, now));
     if (!allDue.length) continue;
+    const a = automationsFor(business);
+    const checklistOn = a.checklist.on && hasPro(business, now);
     // Jobs passed on go to whoever's doing them (team), or nobody (outside BoshUp!).
     const passed = allDue.filter((r) => r.assigned_to || r.sub_name);
-    if (passed.length && canAnswerCustomers(business, now) && automationsFor(business).checklist.on) {
+    if (passed.length && canAnswerCustomers(business, now) && checklistOn) {
       await sendTeamChecklists(db, business, passed);
     }
     if (passed.length) await db.from("bookings").update({ checklist_status: "sent" }).in("id", passed.map((r) => r.id));
@@ -64,8 +67,7 @@ export async function sendDueChecklists(db: SupabaseClient, now = new Date()): P
       run.skipped += due.length;
       continue;
     }
-    const a = automationsFor(business);
-    if (!a.checklist.on) {
+    if (!checklistOn) {
       await mark("off");
       run.skipped += due.length;
       continue;
@@ -127,7 +129,7 @@ type FollowupRow = {
 };
 
 /**
- * After each job: aftercare advice (Pro, Growth and the trial) and the first
+ * After each job (Pro, Growth and the trial): aftercare advice and the first
  * feedback question, as one WhatsApp message. Jo carries on with the other
  * questions when the customer replies. Free text needs the customer to have
  * messaged in the last 24 hours; otherwise the optional feedback template is
@@ -162,8 +164,9 @@ export async function sendDueFollowups(db: SupabaseClient, now = new Date()): Pr
     }
     const mark = (status: string) => db.from("bookings").update({ followup_status: status, followup_sent_at: new Date().toISOString() }).eq("id", b.id);
     const a = automationsFor(biz);
-    const aftercare = a.aftercare.on && hasOwnerJo(biz, now) ? a.aftercare.message : null;
-    const question = a.feedback.on ? a.feedback.questions[0] : null;
+    const pro = hasPro(biz, now);
+    const aftercare = pro && a.aftercare.on ? a.aftercare.message : null;
+    const question = pro && a.feedback.on ? a.feedback.questions[0] : null;
     if (!aftercare && !question) {
       await mark("off");
       run.skipped++;

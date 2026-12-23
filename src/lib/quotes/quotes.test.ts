@@ -115,10 +115,11 @@ describe("the sums", () => {
   it("lasts to the end of the last day, over a clock change too", () => {
     expect(rules.validUntil(new Date("2027-03-20T10:00:00Z"), 10, "Europe/London")).toBe("2027-03-30T22:59:59.999Z");
   });
-  it("comes with Pro, Growth and the trial, not Starter", () => {
+  it("comes with every plan and the trial", () => {
     const b = business();
     expect(rules.quotesOn(b, NOW)).toBe(true);
-    expect(rules.quotesOn({ ...b, plan: "starter" }, NOW)).toBe(false);
+    expect(rules.quotesOn({ ...b, plan: "starter" }, NOW)).toBe(true);
+    expect(rules.quotesOn({ ...b, plan: "cancelled" }, NOW)).toBe(false);
     expect(rules.quotesOn({ ...b, plan: "trial", created_at: "2027-01-10T09:00:00Z" }, NOW)).toBe(true);
     expect(rules.quotesOn({ ...b, quotes_enabled: false }, NOW)).toBe(false);
     expect(rules.quotesOn({ ...b, suspended_at: NOW.toISOString() }, NOW)).toBe(false);
@@ -197,11 +198,11 @@ describe("sending and answering", () => {
     expect(out[0].body).toContain("£130.00");
     expect(out[0].meta).toMatchObject({ buttons: ["Yes, go ahead", "I have a question"] });
   });
-  it("won't send with a missing price, on Starter, or for another business", async () => {
+  it("won't send with a missing price, without a plan, or for another business", async () => {
     await make("test", { ...twoTaps, missing: [{ name: "New valve", reason: "" }] });
     const { id, version } = quote();
     expect(await sendQuote(db, business(), id, version, NOW)).toMatchObject({ ok: false, error: 'Add a price for "New valve" first.' });
-    expect(await sendQuote(db, { ...business(), plan: "starter" }, id, version, NOW)).toMatchObject({ ok: false });
+    expect(await sendQuote(db, { ...business(), plan: "cancelled" }, id, version, NOW)).toMatchObject({ ok: false });
     expect(await sendQuote(db, { ...business(), id: "other" }, id, version, NOW)).toMatchObject({ ok: false });
     expect(quote().status).toBe("draft");
   });
@@ -257,6 +258,8 @@ describe("the assistant", () => {
     expect(toolsFor(ctx, NOW).map((t) => t.name)).toContain("request_quote");
     expect(buildSystemPrompt(ctx, NOW)).toContain("# Quotes");
     ctx.business.plan = "starter";
+    expect(toolsFor(ctx, NOW).map((t) => t.name)).toContain("request_quote");
+    ctx.business.quotes_enabled = false;
     expect(toolsFor(ctx, NOW).map((t) => t.name)).not.toContain("request_quote");
     expect(buildSystemPrompt(ctx, NOW)).not.toContain("# Quotes");
     expect(buildSystemPrompt(ctx, NOW)).toContain("a custom quote");

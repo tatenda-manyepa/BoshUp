@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { requireOwner } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { hasPro } from "@/lib/plans";
 import { PushSetup } from "../push-setup";
 import { saveGeneral } from "./actions";
 import { PageCard } from "./page-card";
@@ -21,7 +22,7 @@ export default async function GeneralSettings() {
     {isOwner && b.slug && <PageCard base={env.appUrl().replace(/\/$/, "")} slug={b.slug} intro={b.page_intro ?? ""} enabled={b.page_enabled !== false} live={wa?.status === "connected"} />}
     {vapid && (
       <div className="mb-6">
-        <PushSetup publicKey={vapid} />
+        <PushSetup publicKey={vapid} checklist={hasPro(b)} />
       </div>
     )}
     <ActionForm action={saveGeneral} className="space-y-6">

@@ -10,6 +10,8 @@ const TABS = [
   { href: "/app/settings/automations", label: "Automations" },
   { href: "/app/settings/team", label: "Team" },
   { href: "/app/settings/whatsapp", label: "WhatsApp" },
+  { href: "/app/settings/calls", label: "Calls" },
+  { href: "/app/settings/card", label: "Business card" },
   { href: "/app/settings/billing", label: "Plan & billing" },
   { href: "/app/try", label: "Practise with {name}" },
 ];

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Empty, Notice, PageHeader } from "@/components/ui";
+import { Empty, PageHeader } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
 import { fmtRelative } from "@/lib/format";
-import { hasQuotes, pounds, quoteName, type Quote } from "@/lib/quotes/rules";
+import { pounds, quoteName, type Quote } from "@/lib/quotes/rules";
 import { InboxTabs } from "../inbox/tabs";
 import { QuoteChip } from "./quote-card";
 import { quoteState } from "./state";
@@ -35,9 +35,6 @@ export default async function QuotesPage() {
         action={<Link className="btn-secondary" href="/app/settings/quotes">Prices and settings</Link>}
       />
       <InboxTabs active="quotes" />
-      {!hasQuotes(business) && (
-        <div className="mb-4"><Notice>Quotes come with Pro and Growth. <Link className="link" href="/app/settings/billing">See plans</Link></Notice></div>
-      )}
       {sorted.length ? (
         <div className="card divide-y divide-line p-0">
           {sorted.map((q) => (

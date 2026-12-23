@@ -5,6 +5,7 @@ import { requireOwner } from "@/lib/auth";
 import { isAvatarId } from "@/lib/avatars";
 import { RESERVED_SLUGS, SLUG_RE } from "@/lib/business-page";
 import { checkPostcode, normalisePostcode } from "@/lib/geo";
+import { hasPro } from "@/lib/plans";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveConnection } from "@/lib/whatsapp/connection";
 import { getNumberInfo, subscribeApp } from "@/lib/whatsapp/api";
@@ -110,6 +111,16 @@ export async function saveAutomations(_prev: ActionResult | null, form: FormData
   const parsed = Automations.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const a = parsed.data;
+  // Starter only sees reminders here: save just those, so the words and switches for the Pro ones are kept.
+  if (!hasPro(business)) {
+    const { error } = await supabase
+      .from("businesses")
+      .update({ reminders_enabled: a.reminders_enabled, reminder_note: (a.reminder_note ?? "").trim() })
+      .eq("id", business.id);
+    if (error) return { ok: false, error: error.message };
+    revalidatePath("/app/settings/automations");
+    return { ok: true, message: "Saved." };
+  }
   const feedback = lines(a.feedback_questions, 3);
   if (a.feedback_enabled && !feedback.length) return { ok: false, error: "Add at least one feedback question, or switch feedback off." };
   const { error } = await supabase
@@ -136,7 +147,7 @@ export async function resetAutomationWords(): Promise<ActionResult> {
   const { supabase, business } = await requireOwner();
   const { error } = await supabase
     .from("businesses")
-    .update({ reminder_note: null, job_checklist: null, feedback_questions: null, aftercare_message: null })
+    .update(hasPro(business) ? { reminder_note: null, job_checklist: null, feedback_questions: null, aftercare_message: null } : { reminder_note: null })
     .eq("id", business.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/app/settings/automations");
@@ -354,5 +365,5 @@ export async function savePage(_prev: ActionResult | null, form: FormData): Prom
   if (error) return { ok: false, error: error.code === "23505" ? "Another business already has that address. Try another." : error.message };
   revalidatePath("/app/settings");
   revalidatePath(`/b/${p.slug}`);
-  return { ok: true, message: "Your page is saved." };
+  return { ok: true, message: "Your booking page is saved." };
 }

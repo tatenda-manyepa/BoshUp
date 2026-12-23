@@ -34,6 +34,8 @@ export const env = {
   vapidPublicKey: () => process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "",
   vapidPrivateKey: () => process.env.VAPID_PRIVATE_KEY || "",
   vapidSubject: () => process.env.VAPID_SUBJECT || "mailto:hello@kai-teq.com",
+  /** The day BoshUp! goes on sale, e.g. 2027-02-01. Starts the 6-month free business card offer; until it's set, the offer is open. */
+  launchDate: () => (process.env.LAUNCH_DATE || "").trim(),
   /** Optional: KAI-TEQ's support WhatsApp number for the Help page, e.g. +447700900123. */
   supportWhatsapp: () => process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "",
   ownerTemplateLang: () => process.env.WHATSAPP_OWNER_TEMPLATE_LANG || "en_GB",

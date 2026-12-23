@@ -33,7 +33,7 @@ export default async function PaidPage({ searchParams }: PageProps<"/paid">) {
         <Logo />
         <div className="card mt-8 animate-rise p-6 text-center md:p-8">
           <h1 className="h1 text-2xl">This payment link isn&apos;t open</h1>
-          <p className="mt-2 text-sm text-muted">It may have been paid already or changed. Reply in the WhatsApp chat and the business will help you.</p>
+          <p className="mt-2 text-sm text-muted">It may have been paid already or changed. Reply to the message it came in and the business will help you.</p>
         </div>
       </main>
     );
@@ -46,12 +46,12 @@ export default async function PaidPage({ searchParams }: PageProps<"/paid">) {
           <>
             <p className="text-4xl" aria-hidden="true">✓</p>
             <h1 className="h1 mt-2 text-2xl">{job || full ? "Paid, thank you" : "Deposit paid, thank you"}</h1>
-            <p className="mt-2 text-sm text-muted">{business ? `${business} has` : "The business has"} been told. You can close this page and carry on in WhatsApp.</p>
+            <p className="mt-2 text-sm text-muted">{business ? `${business} has` : "The business has"} been told. You can close this page now.</p>
           </>
         ) : cancelled ? (
           <>
             <h1 className="h1 text-2xl">No payment taken</h1>
-            <p className="mt-2 text-sm text-muted">You can use the same link from the WhatsApp chat to pay later, or reply there if you have a question.</p>
+            <p className="mt-2 text-sm text-muted">You can use the same link in your messages to pay later, or reply there if you have a question.</p>
           </>
         ) : (
           <>

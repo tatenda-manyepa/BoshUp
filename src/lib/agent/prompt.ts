@@ -7,19 +7,10 @@ import type { Customer } from "@/lib/types";
 import { env } from "@/lib/env";
 import { quotesOn } from "@/lib/quotes/rules";
 
-/**
- * The instructions Jo, the booking assistant, follows for one business. Kept stable between turns
- * (so it can be cached); the current time and customer details go at the end.
- */
-export function buildSystemPrompt(ctx: BusinessContext, now = new Date()): string {
-  const { business: b, services, hours } = ctx;
-  const owner = b.owner_name || "the owner";
-  const mobile = isMobileBusiness(b);
-  const both = offersBoth(b);
-  const quotes = quotesOn(b, now);
-  const trade = (b.trade || b.business_type.replace(/_/g, " ")).toLowerCase();
-
-  const serviceLines = services.length
+/** The services, one a line, with everything the assistant may say about each. */
+export function listServices({ business, services }: BusinessContext): string {
+  const both = offersBoth(business);
+  return services.length
     ? services
         .map((s) => {
           const parts = [
@@ -34,6 +25,31 @@ export function buildSystemPrompt(ctx: BusinessContext, now = new Date()): strin
         })
         .join("\n")
     : "- (no services set up yet: take the customer's details and hand over to the owner)";
+}
+
+/** Where the work happens, and the area covered. */
+export function whereLine({ business: b }: BusinessContext): string {
+  const owner = b.owner_name || "the owner";
+  return offersBoth(b)
+    ? `Where: customers can come to the business (postcode ${b.home_postcode}), or ${owner} travels up to ${b.travel_radius_miles} miles to them. check_availability tells you if a postcode is outside the area; if so, offer a visit to the business instead or hand over so ${owner} can decide.`
+    : isMobileBusiness(b)
+      ? `Area: travels up to ${b.travel_radius_miles} miles from ${b.home_postcode}. check_availability tells you if a postcode is outside the area; if so, apologise and hand over so ${owner} can decide.`
+      : `Customers come to the business${b.home_postcode ? ` (postcode ${b.home_postcode})` : ""}.`;
+}
+
+/**
+ * The instructions Jo, the booking assistant, follows for one business. Kept stable between turns
+ * (so it can be cached); the current time and customer details go at the end.
+ */
+export function buildSystemPrompt(ctx: BusinessContext, now = new Date()): string {
+  const { business: b, hours } = ctx;
+  const owner = b.owner_name || "the owner";
+  const mobile = isMobileBusiness(b);
+  const both = offersBoth(b);
+  const quotes = quotesOn(b, now);
+  const trade = (b.trade || b.business_type.replace(/_/g, " ")).toLowerCase();
+
+  const serviceLines = listServices(ctx);
 
   return `You are ${b.agent_name}, the AI booking assistant for ${b.name}, a UK ${trade} business run by ${owner}. You reply to customers on WhatsApp on ${owner}'s behalf while they're busy working.
 
@@ -83,7 +99,7 @@ Services:
 ${serviceLines}
 
 Working hours (${b.timezone}): ${describeHours(hours)}
-${both ? `Where: customers can come to the business (postcode ${b.home_postcode}), or ${owner} travels up to ${b.travel_radius_miles} miles to them. check_availability tells you if a postcode is outside the area; if so, offer a visit to the business instead or hand over so ${owner} can decide.` : mobile ? `Area: travels up to ${b.travel_radius_miles} miles from ${b.home_postcode}. check_availability tells you if a postcode is outside the area; if so, apologise and hand over so ${owner} can decide.` : `Customers come to the business${b.home_postcode ? ` (postcode ${b.home_postcode})` : ""}.`}
+${whereLine(ctx)}
 Notice: bookings need at least ${b.min_notice_hours} hours' notice and can be up to ${b.max_days_ahead} days ahead.
 Booking mode: ${b.booking_mode === "auto" ? "bookings are confirmed straight away." : `bookings are requests that ${owner} approves with one tap, usually quickly.`}
 ${b.cancellation_policy ? `Cancellation policy: ${b.cancellation_policy}` : ""}

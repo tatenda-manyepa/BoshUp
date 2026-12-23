@@ -1,9 +1,11 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliver, inServiceWindow, recordOutbound } from "@/lib/conversations";
+import { deliver, inServiceWindow, recordOutbound, whatsappConversation } from "@/lib/conversations";
 import { whatsappSwitchedOff } from "@/lib/plans";
 import { pushToUsers } from "@/lib/push";
 import type { Business, Conversation } from "@/lib/types";
+import { sendSms } from "@/lib/sms";
+import { isUkMobile } from "@/lib/voice/rules";
 import { sendJobTemplate } from "@/lib/whatsapp/handoff-template";
 import { e164ToWaId } from "@/lib/whatsapp/api";
 
@@ -11,6 +13,7 @@ type Row = {
   id: string;
   source: string;
   conversation_id: string | null;
+  customer_id: string | null;
   customers: { name: string | null; phone: string | null; wa_id: string | null; opted_out_at: string | null } | null;
   services: { name: string } | null;
 };
@@ -24,7 +27,7 @@ type Row = {
 export async function updateCustomer(db: SupabaseClient, business: Business, bookingId: string, words: { text: string; update: string }, now = new Date()): Promise<"sent" | "manual" | "none"> {
   const { data: b } = await db
     .from("bookings")
-    .select("id, source, conversation_id, customers(name, phone, wa_id, opted_out_at), services(name)")
+    .select("id, source, conversation_id, customer_id, customers(name, phone, wa_id, opted_out_at), services(name)")
     .eq("id", bookingId)
     .eq("business_id", business.id)
     .maybeSingle<Row>();
@@ -33,6 +36,10 @@ export async function updateCustomer(db: SupabaseClient, business: Business, boo
   if (b.conversation_id) {
     const { data } = await db.from("conversations").select("*").eq("id", b.conversation_id).eq("business_id", business.id).maybeSingle<Conversation>();
     conversation = data ?? null;
+  }
+  // Booked on a phone call: the update goes to their WhatsApp.
+  if (conversation?.channel === "voice") {
+    conversation = b.customer_id && b.customers ? await whatsappConversation(db, business.id, { id: b.customer_id, phone: b.customers.phone, wa_id: b.customers.wa_id }) : null;
   }
   // The practise chat just shows it. A message in the 24-hour window goes as normal.
   if (conversation && (conversation.channel !== "whatsapp" || inServiceWindow(conversation, now))) {
@@ -50,6 +57,7 @@ export async function updateCustomer(db: SupabaseClient, business: Business, boo
       if (conversation) await recordOutbound(db, conversation, "agent", text, { waMessageId: messageId === "sent" ? null : messageId, meta: { kind: "job_update", booking_id: b.id } });
       return "sent";
     }
+    if (b.source === "voice" && isUkMobile(b.customers?.phone) && (await sendSms(b.customers.phone, `${words.text} From ${business.name}.`))) return "sent";
   }
   await db.from("handovers").insert({
     business_id: business.id,

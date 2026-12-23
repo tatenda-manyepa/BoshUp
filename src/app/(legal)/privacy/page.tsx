@@ -51,6 +51,7 @@ export default function PrivacyPage() {
 
         <Section id="customers" n={4} title="Customers of businesses that use BoshUp!">
           <p>When you message a business on WhatsApp and it uses BoshUp!, we process on its behalf: your name and number as WhatsApp shares them, your messages, anything you send (photos, voice notes, videos, documents), and booking details such as the job, address or postcode and time. BoshUp!&apos;s AI reads your messages and recent photos to reply and book the job for the business.</p>
+          <p>When you ring a business and BoshUp! takes the call, we process on its behalf your number, a recording of the call and a written copy of what was said. If the AI assistant answers, it tells you that it&apos;s an AI and that the call is recorded. The recording is deleted after 7 days; the written copy stays with your booking. If nobody can answer, we may send you one message on WhatsApp or by text so you can still book.</p>
           <p>The business decides how long it keeps this, and you should contact it to use your data rights. If you can&apos;t reach it, contact us and we&apos;ll pass your request on or help.</p>
         </Section>
 

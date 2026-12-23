@@ -25,7 +25,7 @@ export type SendResult = { ok: true; how: "sent" | "manual"; share: string | nul
  * tap, and only for the exact version they were looking at.
  */
 export async function sendQuote(db: SupabaseClient, business: Business, quoteId: string, version: number, now = new Date()): Promise<SendResult> {
-  if (!hasQuotes(business, now)) return { ok: false, error: "Quotes come with Pro and Growth." };
+  if (!hasQuotes(business, now)) return { ok: false, error: "Pick a plan to send quotes." };
   const { data: q } = await db.from("quotes").select("*").eq("id", quoteId).eq("business_id", business.id).maybeSingle<Quote>();
   if (!q) return { ok: false, error: "That quote isn't there any more." };
   if (q.status === "sent" || q.status === "accepted") return { ok: false, error: "This quote has already been sent." };

@@ -4,11 +4,12 @@ import { hasDeposits, newAccountRequest, ukPhone } from "./deposits";
 const b = (plan: string, status: string | null = "active") => ({ plan, created_at: new Date().toISOString(), subscription_status: status, whatsapp_off_at: null, suspended_at: null }) as never;
 
 describe("deposits", () => {
-  it("come with the trial, Pro and Growth, not Starter", () => {
+  it("come with every plan and the trial", () => {
     expect(hasDeposits(b("trial", null))).toBe(true);
     expect(hasDeposits(b("pro"))).toBe(true);
     expect(hasDeposits(b("growth"))).toBe(true);
-    expect(hasDeposits(b("starter"))).toBe(false);
+    expect(hasDeposits(b("starter"))).toBe(true);
+    expect(hasDeposits(b("cancelled"))).toBe(false);
   });
 
   it("create trader accounts with Accounts v2: full dashboard, Stripe fees and losses, UK card payments", () => {

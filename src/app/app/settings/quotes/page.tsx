@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { Notice } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
-import { hasQuotes, type QuotePrice } from "@/lib/quotes/rules";
+import { type QuotePrice } from "@/lib/quotes/rules";
 import { saveQuoteSettings } from "./actions";
 import { PriceList } from "./price-list";
 
@@ -16,9 +15,6 @@ export default async function QuoteSettingsPage() {
 
   return (
     <>
-      {!hasQuotes(business) && (
-        <div className="mb-6"><Notice>Quotes come with Pro and Growth. <Link className="link" href="/app/settings/billing">See plans</Link></Notice></div>
-      )}
       <section className="card mb-6">
         <h2 className="h2">Quotes from photos</h2>
         <p className="mt-1 text-sm text-muted">

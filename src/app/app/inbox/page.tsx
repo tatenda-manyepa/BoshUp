@@ -35,7 +35,7 @@ export default async function InboxPage() {
   return (
     <>
       <AutoRefresh />
-      <PageHeader title="Inbox" subtitle={`Every WhatsApp chat ${aName} has handled. Jump in any time.`} />
+      <PageHeader title="Inbox" subtitle={`Every WhatsApp chat and call ${aName} has handled. Jump in any time.`} />
       <InboxTabs active="chats" quotes={isOwner} />
       {data?.length ? (
         <div className="card divide-y divide-line p-0">
@@ -49,6 +49,7 @@ export default async function InboxPage() {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className="truncate font-semibold">{c.customers?.name ?? c.customers?.phone ?? "Customer"}</span>
+                    {c.channel === "voice" && <span className="chip bg-brand-50 text-brand-700">Call</span>}
                     <StatusChip status={c.status} />
                     {c.agent_paused && c.status !== "needs_owner" && <span className="chip bg-gray-100 text-gray-600">You&apos;re replying</span>}
                   </span>

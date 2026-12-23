@@ -34,6 +34,11 @@ export const JOB_TEMPLATES = {
     body: "Hi {{1}}, the quote you asked {{2}} for is ready: {{3}}. See what's included and reply to it here: {{4}} Reply here if you have any questions.",
     example: ["Sam", "Dave's Plumbing", "Replace bathroom tap, £145.00 in total, valid until Thursday 21 January", "https://boshup.kai-teq.com/quote/abc123"],
   },
+  /** After a phone call, answered or missed, to the caller: {{1}} their name, {{2}} the business, {{3}} what happens now, {{4}} what they can reply with. */
+  call_followup: {
+    body: "Hi {{1}}, thank you for calling {{2}}. {{3}} Reply here to {{4}}.",
+    example: ["Sam", "Dave's Plumbing", "Sorry we missed you.", "book or ask a question"],
+  },
 } as const;
 export type JobTemplate = keyof typeof JOB_TEMPLATES;
 const LANG = "en_GB";

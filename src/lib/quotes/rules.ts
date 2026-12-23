@@ -4,7 +4,7 @@
  * every price and total is worked out here.
  */
 import { DateTime } from "luxon";
-import { access, isSuspended, type BillingFields } from "@/lib/plans";
+import { hasAnyPlan, type BillingFields } from "@/lib/plans";
 import type { Service } from "@/lib/types";
 
 export type QuoteStatus = "drafting" | "draft" | "sent" | "accepted" | "declined" | "dismissed" | "replaced";
@@ -58,11 +58,9 @@ export type QuotePrice = { id: string; business_id: string; name: string; unit: 
 
 type QuoteFields = BillingFields & { quotes_enabled?: boolean };
 
-/** JobQuote comes with Pro and Growth, and with the free trial so everyone can try it. */
+/** JobQuote comes with every plan (and the trial). */
 export function hasQuotes(b: BillingFields, now = new Date()): boolean {
-  if (isSuspended(b)) return false;
-  const a = access(b, now);
-  return a.state === "trial" || (a.state === "paid" && a.plan !== "starter");
+  return hasAnyPlan(b, now);
 }
 
 /** On the plan, and the owner hasn't switched it off. */

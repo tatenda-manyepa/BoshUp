@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { access, canAnswerCustomers, hasOwnerJo, isSuspended, planForSubscription, planFromLookupKey, priceLookupKey, PLANS } from "./plans";
+import { access, canAnswerCustomers, hasAnyPlan, hasOwnerJo, hasPro, isSuspended, planForSubscription, planFromLookupKey, priceLookupKey, PLANS } from "./plans";
 import { verifyStripeSignature } from "./stripe";
 
 const signedUp = "2027-01-01T09:00:00Z";
@@ -68,6 +69,24 @@ describe("verifyStripeSignature", () => {
   it("rejects a changed body", () => expect(verifyStripeSignature(body + " ", `t=${t},v1=${sig}`, secret, 300, now)).toBe(false));
   it("rejects old events", () => expect(verifyStripeSignature(body, `t=${t},v1=${sig}`, secret, 300, now + 10 * 60_000)).toBe(false));
   it("rejects a missing header", () => expect(verifyStripeSignature(body, null, secret, 300, now)).toBe(false));
+});
+
+describe("what each plan comes with", () => {
+  const now = new Date("2027-01-10T12:00:00Z");
+  const fresh = "2027-01-08T12:00:00Z";
+  it("quotes and payments are on every plan; reminders, feedback and checklists start at Pro", () => {
+    const on = (fn: typeof hasPro) => (["trial", "starter", "pro", "growth", "cancelled"] as const).filter((plan) => fn({ plan, created_at: fresh }, now));
+    expect(on(hasAnyPlan)).toEqual(["trial", "starter", "pro", "growth"]);
+    expect(on(hasPro)).toEqual(["trial", "pro", "growth"]);
+    expect(hasAnyPlan({ plan: "growth", created_at: fresh, suspended_at: fresh }, now)).toBe(false);
+  });
+  it("says the same on the product site's plan cards", () => {
+    const cards = readFileSync("index.html", "utf8").split('<article class="plan').slice(1);
+    const site = cards.map((c) => [...c.split("</article>")[0].matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((m) => m[1].replace("Everything in BoshUp!", "Everything in Starter")));
+    expect(site).toEqual(PLANS.map((p) => p.features));
+    const words = (c: string, name: string) => new RegExp(`<p class="${name}">(.*?)</p>`).exec(c)?.[1];
+    expect(cards.map((c) => [words(c, "promise"), words(c, "blurb")])).toEqual(PLANS.map((p) => [`"${p.tagline}"`, p.blurb]));
+  });
 });
 
 describe("Jo in the app", () => {

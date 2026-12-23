@@ -67,7 +67,7 @@ export function oneLine(text: string): string {
     .slice(0, 1000);
 }
 
-/** After the job: aftercare advice (Pro) and the first feedback question. */
+/** After the job (Pro): aftercare advice and the first feedback question. */
 export function followupText(opts: { customerName: string | null; businessName: string; aftercare?: string | null; firstQuestion?: string | null }): string {
   const name = opts.customerName?.split(" ")[0];
   const parts = [`Hi${name ? ` ${name}` : ""}, thanks for choosing ${opts.businessName}.`];

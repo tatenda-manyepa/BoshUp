@@ -650,6 +650,8 @@ async function customerAnswersQuote(t: ToolContext, input: Json): Promise<Json> 
 
 async function handOver(t: ToolContext, input: Json): Promise<Json> {
   const urgent = Boolean(input.urgent) || input.reason === "emergency";
+  // On a call this is taking a message: the next time they ring, the assistant still answers.
+  const pause = t.conversation.channel !== "voice";
   await t.db.from("handovers").insert({
     business_id: t.ctx.business.id,
     conversation_id: t.conversation.id,
@@ -657,8 +659,8 @@ async function handOver(t: ToolContext, input: Json): Promise<Json> {
     summary: String(input.summary ?? ""),
     urgent,
   });
-  await t.db.from("conversations").update({ status: "needs_owner", agent_paused: true }).eq("id", t.conversation.id);
-  t.conversation.agent_paused = true;
+  await t.db.from("conversations").update({ status: "needs_owner", agent_paused: pause }).eq("id", t.conversation.id);
+  t.conversation.agent_paused = pause;
   if (t.conversation.channel !== "test") {
     await alertOwner(t.db, t.ctx.business, {
       title: `${urgent ? "Urgent: " : ""}${t.customer.name || "A customer"} needs you`,

@@ -42,8 +42,29 @@ const FAQS: { id: string; q: string; a: React.ReactNode }[] = [
     q: "How do quotes from photos work?",
     a: (
       <p>
-        A customer sends photos and says what they need. Jo drafts a quote using only your own prices, and it waits on Today for you to check. Nothing is sent until you tap <strong>Approve and send</strong>. The customer can accept on their phone and pick a time. Add your prices in Settings › Quotes. Quotes come with Pro, Growth and the free trial.
+        A customer sends photos and says what they need. Jo drafts a quote using only your own prices, and it waits on Today for you to check. Nothing is sent until you tap <strong>Approve and send</strong>. The customer can accept on their phone and pick a time. Add your prices in Settings › Quotes. Quotes come with every plan.
       </p>
+    ),
+  },
+  {
+    id: "booking-page",
+    q: "Is my booking page a website?",
+    a: (
+      <p>
+        No. It&apos;s one simple page on BoshUp!&apos;s address with your logo, services, prices and a Book on WhatsApp button. Use it as a link to share in messages and on social media. If you already have a website, keep it and add the link there. Copy the link or change the page in Settings › Business.
+      </p>
+    ),
+  },
+  {
+    id: "calls",
+    q: "What happens when I miss a call?",
+    a: (
+      <>
+        <p>You keep your number. In Settings › Calls you get a BoshUp! number and a short code to dial, which sends only the calls you can&apos;t take to BoshUp!.</p>
+        <p>
+          On Pro, Growth and the free trial, Jo answers, checks your diary and books the job. Pro has 200 minutes a month and Growth 500. On Starter, or when your minutes run out, callers get a message back instead so they can still book. There&apos;s never an extra charge. Your phone network may count the diverted calls as normal calls from your plan.
+        </p>
+      </>
     ),
   },
   {
@@ -51,7 +72,7 @@ const FAQS: { id: string; q: string; a: React.ReactNode }[] = [
     q: "What does Jo send to customers on its own?",
     a: (
       <p>
-        A reminder the day before each job, then after the job a short follow-up with your feedback questions (and your aftercare advice on Pro). Happy customers are asked for a Google review if you add your link. You can change the words or switch any of it off in Settings › Automations. Customers can reply STOP at any time to stop these messages, and START to turn them back on.
+        A reminder the day before each job. On Pro, Growth and the free trial, Jo also sends a short follow-up after the job with your aftercare advice and feedback questions, asks happy customers for a Google review if you add your link, and sends one polite reminder if a payment link is still unpaid after 3 days. You can change the words or switch the reminder and follow-up off in Settings › Automations. Customers can reply STOP at any time to stop these messages, and START to turn them back on.
       </p>
     ),
   },

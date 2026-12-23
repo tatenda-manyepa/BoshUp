@@ -11,8 +11,9 @@ export function PageCard({ base, slug, intro, enabled, live }: { base: string; s
     <section className="card mb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="h2">Your BoshUp! page</h2>
-          <p className="mt-1 text-sm text-muted">A simple page with your logo, services and prices, and a Book on WhatsApp button. Share it anywhere, and Stripe uses it as your website.</p>
+          <h2 className="h2">Your booking page</h2>
+          <p className="mt-1 text-sm text-muted">One simple page with your logo, services and prices, and a Book on WhatsApp button. Share the link in messages and on social media.</p>
+          <p className="mt-1 text-sm text-muted"><strong className="text-ink">It isn&apos;t a website.</strong> It sits on BoshUp!&apos;s address, not your own. If you connect Stripe, we give them this link so they can see what you do.</p>
         </div>
         {enabled && (
           <div className="flex gap-2">
@@ -45,7 +46,7 @@ export function PageCard({ base, slug, intro, enabled, live }: { base: string; s
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="page_enabled" defaultChecked={enabled} className="h-4 w-4 accent-[var(--color-sun-600)]" />
-          Show my page
+          Show my booking page
         </label>
       </ActionForm>
     </section>

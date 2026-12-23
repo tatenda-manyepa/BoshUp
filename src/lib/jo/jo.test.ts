@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FakeDb } from "@/test/fake-db";
-import { buildJoPrompt } from "./prompt";
+import { buildJoPrompt, featureTips } from "./prompt";
 import { runJo } from "./run";
 
 const BIZ = "b0000000-0000-0000-0000-000000000001";
@@ -39,6 +39,17 @@ describe("Jo in the app", () => {
     expect(prompt).toContain("only help with their jobs, their business and BoshUp!");
     expect(prompt).toContain("Never invent shops");
     expect(prompt).toContain("WhatsApp not connected yet");
+  });
+
+  it("on Starter keeps to the diary: no checklist, and no tips for Pro features", () => {
+    const ctx = { business: { ...seed().table("businesses")[0], plan: "starter" } as never, services: [], hours: [] };
+    const facts = { whatsappConnected: true, planLabel: "Starter", channel: "whatsapp", scope: "diary" } as const;
+    const prompt = buildJoPrompt(ctx, { ...facts, tips: featureTips(ctx, facts) });
+    expect(prompt).not.toContain("Check you have the parts for the job");
+    expect(prompt).not.toContain("# Getting ready for a job");
+    expect(prompt).not.toContain("Add their Google review link");
+    expect(prompt).toContain("comes with the Pro plan");
+    expect(featureTips(ctx, { whatsappConnected: true }).join()).toContain("Google review link");
   });
 
   it("looks up today's jobs to prep the owner", async () => {

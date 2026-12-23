@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { requireOwner } from "@/lib/auth";
+import { hasPro } from "@/lib/plans";
 import { automationsFor } from "@/lib/trade-defaults";
 import { saveAutomations } from "../actions";
 import { ResetWords } from "./reset-words";
@@ -48,11 +50,12 @@ export default async function AutomationsPage() {
   const { business } = await requireOwner();
   const a = automationsFor(business);
   const trade = business.trade || "your trade";
+  const pro = hasPro(business);
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        Everything is switched on, with words written for {trade.toLowerCase()}. Change anything you like, or switch it off.
+        {pro ? "Everything is switched on" : "Reminders are switched on"}, with words written for {trade.toLowerCase()}. Change anything you like, or switch it off.
       </p>
       <ActionForm key={JSON.stringify(a)} action={saveAutomations} className="space-y-4">
         <Card i={0} name="reminders_enabled" title="Reminders the day before" status="live" on={a.reminders.on}>
@@ -63,6 +66,7 @@ export default async function AutomationsPage() {
           </label>
         </Card>
 
+        {pro && (<>
         <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="live" on={a.checklist.on}>
           <p className="text-sm text-muted">Sent to you as an app alert the evening before (or the morning of) each job, with the jobs and this list, so nothing gets left in the van. Turn alerts on in Settings › Business.</p>
           <label className="block text-sm">
@@ -85,13 +89,29 @@ export default async function AutomationsPage() {
         </Card>
 
         <Card i={3} name="aftercare_enabled" title="Aftercare message" status="live" on={a.aftercare.on}>
-          <p className="text-sm text-muted">Advice for your customer an hour or so after the job, in your words, sent with the first feedback question. Part of Pro.</p>
+          <p className="text-sm text-muted">Advice for your customer an hour or so after the job, in your words, sent with the first feedback question.</p>
           <label className="block text-sm">
             Message
             <textarea name="aftercare_message" rows={3} defaultValue={a.aftercare.message} className="input mt-1" maxLength={1000} />
           </label>
         </Card>
+        </>)}
       </ActionForm>
+      {!pro && (
+        <section className="card animate-rise space-y-3" style={{ animationDelay: "60ms" }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="h2">More that runs itself</h2>
+            <span className="chip bg-sun-50 text-amber-900 ring-1 ring-sun-500/50">Pro</span>
+          </div>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+            <li>Pre-job checklist: what to bring, sent to your phone before each job.</li>
+            <li>Customer feedback after each job, with a Google review request for happy customers.</li>
+            <li>Automatic payment reminder when a customer hasn&apos;t paid after 3 days.</li>
+            <li>Aftercare advice for your customer, in your words.</li>
+          </ul>
+          <Link className="link text-sm" href="/app/settings/billing">See plans</Link>
+        </section>
+      )}
       <ResetWords />
     </div>
   );

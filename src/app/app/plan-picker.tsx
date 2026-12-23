@@ -16,7 +16,8 @@ export function PlanPicker({ current }: { current?: PaidPlan | null }) {
           <input type="hidden" name="plan" value={p.id} />
           {p.popular && <span className="chip absolute -top-3 left-5 bg-sun-500 text-ink">Most popular</span>}
           <h3 className="h2">{p.name}</h3>
-          <p className="mt-1 text-sm text-muted">{p.tagline}</p>
+          <p className="mt-1 font-semibold text-ink">&ldquo;{p.tagline}&rdquo;</p>
+          <p className="mt-1 text-sm text-muted">{p.blurb}</p>
           <p className="mt-4 font-display text-4xl font-extrabold tracking-[-0.04em] text-ink">
             {fmtPounds(p.pence)}
             <span className="ml-1 font-sans text-sm font-medium tracking-normal text-muted">a month</span>

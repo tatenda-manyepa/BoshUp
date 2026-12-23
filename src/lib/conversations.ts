@@ -121,6 +121,18 @@ export async function recordOutbound(
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversation.id);
 }
 
+/** This customer's WhatsApp chat, started (empty) if they've only phoned so far. Null without a number to message. */
+export async function whatsappConversation(db: SupabaseClient, businessId: string, customer: Pick<Customer, "id" | "phone" | "wa_id">): Promise<Conversation | null> {
+  const waId = customer.wa_id || customer.phone?.replace(/\D/g, "");
+  if (!waId) return null;
+  const find = () => db.from("conversations").select("*").eq("business_id", businessId).eq("channel", "whatsapp").eq("external_id", waId).maybeSingle<Conversation>();
+  const { data: found } = await find();
+  if (found) return found;
+  const { data: made } = await db.from("conversations").insert({ business_id: businessId, customer_id: customer.id, channel: "whatsapp", external_id: waId }).select("*").maybeSingle<Conversation>();
+  // Someone else may have just started it.
+  return made ?? (await find()).data ?? null;
+}
+
 /** True while WhatsApp still allows free-form replies (24 hours after the customer's last message). */
 export function inServiceWindow(conversation: Pick<Conversation, "last_inbound_at">, now = new Date()): boolean {
   if (!conversation.last_inbound_at) return false;
@@ -172,7 +184,8 @@ export async function deliver(
       return { ok: false, error: message };
     }
   }
-  // Test chat (and later SMS/voice handled elsewhere): just store it.
+  if (conversation.channel === "voice") return { ok: false, error: "This was a phone call, so there's no chat to reply in. Ring them back instead." };
+  // Practise chat: just store it.
   await recordOutbound(db, conversation, author, body, { meta });
   return { ok: true };
 }

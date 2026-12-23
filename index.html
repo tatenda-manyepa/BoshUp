@@ -311,8 +311,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .plan:hover{transform:translateY(-6px);box-shadow:var(--shadow)}
 .plan.pop{background:var(--navy-700);color:#fff;border:0;box-shadow:var(--shadow)}
 .plan .tag{position:absolute;top:-14px;left:30px;background:var(--gold);color:var(--navy-800);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:6px 12px;border-radius:999px}
-.plan .promise{font-size:15px;color:var(--muted);margin-top:6px}
-.plan.pop .promise{color:#a9b8cf}
+.plan .promise{font-size:18px;font-weight:700;margin-top:8px}
+.plan .blurb{font-size:15px;line-height:1.5;color:var(--muted);margin-top:8px}
+@media(min-width:981px){.plan .blurb{min-height:4.5em}}
+.plan.pop .blurb{color:#a9b8cf}
 .price{margin:26px 0 4px;display:flex;align-items:baseline;gap:6px}
 .price b{font-family:var(--display);font-size:56px;font-weight:800;letter-spacing:-.04em;line-height:1}
 .price span{color:var(--muted);font-weight:600}
@@ -841,7 +843,7 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
     <div class="journey-intro reveal">
       <span class="eyebrow">From enquiry to paid</span>
       <h2 style="margin-top:18px">One app, from first call to final payment.</h2>
-      <p class="lead">Start with BoshUp! for bookings. Add quotes, payments, reviews and social posts when you're ready, all from WhatsApp.</p>
+      <p class="lead">Start with BoshUp! for bookings, quotes and payments. Add automatic reminders, reviews and social posts when you're ready, all from WhatsApp.</p>
       <a href="#pricing" class="btn btn-navy">Compare plans <span class="arrow" aria-hidden="true">→</span></a>
     </div>
     <div class="stack">
@@ -851,11 +853,11 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
       </article>
       <article class="jcard">
         <div class="jicon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-8 8"/></svg></div>
-        <div><span class="jstage">02 · Quote</span><h3>JobQuote</h3><p>Customers send photos on WhatsApp. BoshUp! drafts the quote from your prices, and you approve it with one tap. Quotes go out the same day.</p><span class="tier-tag">Pro &amp; Growth</span></div>
+        <div><span class="jstage">02 · Quote</span><h3>JobQuote</h3><p>Customers send photos on WhatsApp. BoshUp! drafts the quote from your prices, and you approve it with one tap. Quotes go out the same day.</p><span class="tier-tag base">Every plan</span></div>
       </article>
       <article class="jcard">
         <div class="jicon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></div>
-        <div><span class="jstage">03 · Get paid</span><h3>JobPay</h3><p>Deposits at booking, payment links when the job's done, and polite automatic chasing, so you never have the awkward conversation.</p><span class="tier-tag">Pro &amp; Growth</span></div>
+        <div><span class="jstage">03 · Get paid</span><h3>JobPay</h3><p>Deposits at booking, payment links when the job's done, and polite automatic chasing, so you never have the awkward conversation.</p><span class="tier-tag base">Every plan</span> <span class="tier-tag">Automatic chasing: Pro &amp; Growth</span></div>
       </article>
       <article class="jcard">
         <div class="jicon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div>
@@ -863,7 +865,7 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
       </article>
       <article class="jcard">
         <div class="jicon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg></div>
-        <div><span class="jstage">05 · Show your work</span><h3>JobShow</h3><p>Send a before-and-after photo and JobShow turns it into a post for Facebook, Instagram and Google. Real work, posted for you.</p><span class="tier-tag">Pro &amp; Growth</span></div>
+        <div><span class="jstage">05 · Show your work</span><h3>JobShow</h3><p>Send a before-and-after photo and JobShow turns it into a post for Facebook, Instagram and Google. Real work, posted for you.</p><span class="tier-tag">Growth</span></div>
       </article>
       <article class="jcard">
         <div class="jicon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg></div>
@@ -1001,13 +1003,17 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
     <div class="plans">
       <article class="plan reveal">
         <h3>BoshUp!</h3>
-        <p class="promise">Stop losing jobs.</p>
+        <p class="promise">"I'm losing jobs."</p>
+        <p class="blurb">Books jobs on WhatsApp, sends quotes from photos and takes deposits. One extra job could cover the month.</p>
         <div class="price"><b>£29</b><span>/month</span></div>
         <div class="setup">No setup fee</div>
         <ul>
           <li>WhatsApp booking assistant</li>
           <li>Missed-call text-back</li>
           <li>BoshUp! app and diary</li>
+          <li>JobQuote: photo-to-quote</li>
+          <li>JobPay: deposits and payment links</li>
+          <li>Booking page: a link to share, not a website</li>
           <li>One-page trade website with booking</li>
           <li>Business email and hosting</li>
           <li>Set up in about 15 minutes</li>
@@ -1017,16 +1023,17 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
       <article class="plan pop reveal d1">
         <span class="tag">Most popular</span>
         <h3>BoshUp! Pro</h3>
-        <p class="promise">Win more work and get paid faster.</p>
+        <p class="promise">"I'm too busy to keep up."</p>
+        <p class="blurb">Answers calls, chases payments, asks for reviews and gives you an assistant in the app.</p>
         <div class="price"><b>£59</b><span>/month</span></div>
         <div class="setup">No setup fee</div>
         <ul>
           <li class="head">Everything in BoshUp!</li>
           <li>AI answers your calls: 200 minutes a month</li>
-          <li>JobQuote: photo-to-quote</li>
-          <li>JobPay: deposits, payments, chasing</li>
-          <li>JobReviews: Google review requests</li>
-          <li>JobShow: up to 8 posts a month</li>
+          <li>JobReviews: feedback and Google review requests</li>
+          <li>Automatic payment reminders</li>
+          <li>Pre-job checklist on your phone</li>
+          <li>Your own assistant in the app</li>
           <li>JobBrief: your Monday summary</li>
           <li>Multi-page website</li>
         </ul>
@@ -1034,14 +1041,17 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
       </article>
       <article class="plan reveal d2">
         <h3>BoshUp! Growth</h3>
-        <p class="promise">Run it like a proper business.</p>
+        <p class="promise">"I want to grow."</p>
+        <p class="blurb">Adds Penny and Frank, a team and social posts.</p>
         <div class="price"><b>£99</b><span>/month</span></div>
         <div class="setup">No setup fee</div>
         <ul>
           <li class="head">Everything in Pro</li>
           <li>AI answers your calls: 500 minutes a month</li>
+          <li>JobShow: up to 8 social posts a month</li>
           <li>The Gaffer: your AI growth guy</li>
           <li>The Books: your AI money whizz</li>
+          <li>Your team: pass jobs on</li>
           <li>Weekly priorities in your Monday Brief</li>
           <li>Accounting and bank connections</li>
         </ul>
@@ -1078,6 +1088,7 @@ if (!location.hash) { window.scrollTo(0, 0); addEventListener('load', () => wind
       <details><summary>Do I need to be good with technology?</summary><p>No. You pick your business type and BoshUp! fills in typical services, prices and hours for you to check. If you can use WhatsApp, you can use BoshUp!</p></details>
       <details><summary>Do I need a new phone number?</summary><p>No. You keep your number. Missed calls are forwarded so BoshUp! can text the caller back, and WhatsApp runs on a business account we help you set up.</p></details>
       <details><summary>What if the assistant gets something wrong?</summary><p>You stay in control. BoshUp! only offers times, areas and prices you've set, and you can approve every booking before it's confirmed. Once you trust it, you can let it confirm automatically.</p></details>
+      <details><summary>Is the booking page a website?</summary><p>No. Your booking page is one simple page on BoshUp!'s own address, with your logo, services, prices and a Book on WhatsApp button. It's a link to share in messages and on social media. The website listed in your plan is separate.</p></details>
       <details><summary>I already have a website. Can I keep it?</summary><p>Yes. We can add BoshUp! booking and the WhatsApp button to your existing site, or you can use the website included in your plan.</p></details>
       <details><summary>Is there a contract?</summary><p>No. Plans are monthly rolling. Upgrade, downgrade or cancel whenever you like.</p></details>
       <details><summary>How long does setup take?</summary><p>About 15 minutes. Sign up, pick your business type, check your services, prices and hours, then connect your WhatsApp. BoshUp! can start booking the same day.</p></details>
@@ -1227,10 +1238,11 @@ document.querySelectorAll('[data-count]').forEach(el => cio.observe(el));
         chips = document.getElementById('chatChips'), form = document.getElementById('chatForm'), input = document.getElementById('chatInput');
   const A = {
     how: "BoshUp! sits on your WhatsApp and phone line. When a customer messages, or you miss a call, it replies straight away, asks what the job is, where and when, then offers slots from your diary. You get a tidy job card and approve it with one tap.",
-    price: "Three plans, no contracts and no setup fees:<br>• <b>BoshUp!</b> £29/month<br>• <b>BoshUp! Pro</b> £59/month, with AI phone answering (200 minutes)<br>• <b>BoshUp! Growth</b> £99/month<br>Every plan starts with a 7-day free trial, no card needed. No extra charges on any plan.",
+    price: "Three plans, no contracts and no setup fees:<br>• <b>BoshUp!</b> £29/month, with photo quotes, deposits and payment links<br>• <b>BoshUp! Pro</b> £59/month, adding AI phone answering (200 minutes), review requests, payment reminders and a pre-job checklist<br>• <b>BoshUp! Growth</b> £99/month, adding social media posts and your AI advisors, The Gaffer and The Books<br>Every plan starts with a 7-day free trial, no card needed. No extra charges on any plan.",
     contract: "No contract. Plans are monthly rolling, so you can upgrade, downgrade or cancel whenever you like.",
     setup: "About 15 minutes. Pick your business type, check the services, prices and hours BoshUp! fills in for you, then connect your WhatsApp. It can start booking the same day.",
     number: "You keep your own number. Missed calls are forwarded so BoshUp! can text the caller back, and we help you set up a WhatsApp Business account.",
+    page: "The booking page isn't a website. It's one simple page on BoshUp!'s own address, with your logo, services, prices and a Book on WhatsApp button, so you have a link to share. The website listed in your plan is separate.",
     website: "Every plan includes a website that takes bookings. BoshUp! gets a one-page site; Pro and Growth get a multi-page site with service pages, reviews and a gallery of your work. Already have a site? We can add BoshUp! booking to it.",
     team: "The Gaffer (Frank) is your growth guy: he spots quiet days, slow quotes, repeat work that's due and when to raise your prices. The Books (Penny) is your money whizz: she watches cash flow and profit per job, flags VAT and tax-pot reminders, and spots ways to make more from your work. They come with BoshUp! Growth. <a href='#ai-team' data-close>Meet them</a>",
     trades: "BoshUp! is built for anyone who books their time: plumbers, electricians, decorators, cleaners, mobile hairdressers, dog groomers, van hire and more.",
@@ -1243,6 +1255,7 @@ document.querySelectorAll('[data-count]').forEach(el => cio.observe(el));
     fallback: "Good question. I'm an AI and still learning that one. The team can answer it properly: <a href='#contact' data-close>leave your details</a> or email <b>hello@kai-teq.com</b>."
   };
   const RULES = [
+    ['page',/(booking|business) page/],
     ['price',/price|cost|how much|£|fee|pay for|plans?\b|cheap|expensive/],
     ['contract',/contract|cancel|tie|commit|lock/],
     ['setup',/set ?up|how long|start|onboard|get going|live/],

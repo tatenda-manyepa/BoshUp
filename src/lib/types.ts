@@ -43,6 +43,8 @@ export type Business = {
   /** Day-before reminders to customers. Missing on rows from before migration 0004. */
   reminders_enabled?: boolean;
   first_booking_at: string | null;
+  /** When they first picked a paid plan; set by the database (0027). */
+  first_subscribed_at?: string | null;
   onboarding_complete: boolean;
   // Billing (migration 0005). Only the server changes these.
   stripe_customer_id?: string | null;

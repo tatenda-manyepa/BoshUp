@@ -4,7 +4,9 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { Empty, Hero, Notice, StatusChip } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
-import { hasOwnerJo } from "@/lib/plans";
+import { UpgradePrompt } from "@/components/upgrade-prompt";
+import { todayPrompt } from "@/lib/upgrade-prompts";
+import { hasOwnerJo, hasPro } from "@/lib/plans";
 import { env } from "@/lib/env";
 import { AskJoButton } from "./jo-panel";
 import { PushSetup } from "./push-setup";
@@ -131,7 +133,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
         </div>
       )}
 
-      {env.vapidPublicKey() && <PushSetup publicKey={env.vapidPublicKey()} compact />}
+      {env.vapidPublicKey() && <PushSetup publicKey={env.vapidPublicKey()} compact checklist={hasPro(business)} />}
 
       {isOwner && (welcome || !connected) && (
         <section className="card mb-6">
@@ -249,6 +251,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
           ) : (
             <Empty title="No jobs today">New bookings appear here and in your diary.</Empty>
           )}
+          {isOwner && <UpgradePrompt prompt={todayPrompt(business.plan, todayJobs)} />}
         </section>
 
         <section>

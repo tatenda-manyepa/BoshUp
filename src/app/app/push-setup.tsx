@@ -35,7 +35,7 @@ function deviceName() {
  * new booking requests, customers who need the owner, and the pre-job
  * checklist. On iPhone the app must be added to the Home Screen first.
  */
-export function PushSetup({ publicKey, compact = false }: { publicKey: string; compact?: boolean }) {
+export function PushSetup({ publicKey, compact = false, checklist = false }: { publicKey: string; compact?: boolean; /** The pre-job checklist is on their plan (Pro). */ checklist?: boolean }) {
   const [state, setState] = useState<State>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -106,9 +106,9 @@ export function PushSetup({ publicKey, compact = false }: { publicKey: string; c
           ) : state === "unsupported" ? (
             "This browser can't show alerts. Try Chrome on Android, or BoshUp! added to your iPhone Home Screen."
           ) : state === "on" ? (
-            "You'll get a notification for new booking requests, customers who need you, and your pre-job checklist."
+            checklist ? "You'll get a notification for new booking requests, customers who need you, and your pre-job checklist." : "You'll get a notification for new booking requests and customers who need you."
           ) : (
-            "New booking requests, customers who need you, and your pre-job checklist, straight to your phone. Free, and no WhatsApp needed."
+            `${checklist ? "New booking requests, customers who need you, and your pre-job checklist" : "New booking requests and customers who need you"}, straight to your phone. Free, and no WhatsApp needed.`
           )}
         </p>
         {message && <p className="mt-2 text-sm font-medium text-ink">{message}</p>}

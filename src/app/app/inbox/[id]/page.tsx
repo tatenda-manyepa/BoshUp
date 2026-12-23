@@ -8,6 +8,7 @@ import { inServiceWindow } from "@/lib/conversations";
 import { fmtDayTime, fmtTime } from "@/lib/format";
 import type { Conversation, Customer, Message } from "@/lib/types";
 import { storedMedia } from "@/lib/media";
+import { CallBack } from "./call-back";
 import { Composer } from "./composer";
 import type { Quote } from "@/lib/quotes/rules";
 import { QuoteChip } from "../../quotes/quote-card";
@@ -86,7 +87,11 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
           })}
         </div>
         <div className="mt-4 border-t border-line pt-4">
-          <Composer assistant={business.agent_name || "Jo"} conversationId={id} agentPaused={conversation.agent_paused} canSend={conversation.channel !== "whatsapp" || inServiceWindow(conversation)} />
+          {conversation.channel === "voice" ? (
+            <CallBack conversationId={id} phone={customer?.phone ?? null} waiting={conversation.status === "needs_owner"} />
+          ) : (
+            <Composer assistant={business.agent_name || "Jo"} conversationId={id} agentPaused={conversation.agent_paused} canSend={conversation.channel !== "whatsapp" || inServiceWindow(conversation)} />
+          )}
         </div>
       </section>
       <aside className="space-y-4">
@@ -100,7 +105,7 @@ export default async function ChatPage({ params }: PageProps<"/app/inbox/[id]">)
           </dl>
         </div>
         <div className="card">
-          <h2 className="text-sm font-semibold">Bookings from this chat</h2>
+          <h2 className="text-sm font-semibold">Bookings from this {conversation.channel === "voice" ? "caller" : "chat"}</h2>
           {bookings?.length ? (
             <ul className="mt-2 space-y-2 text-sm">
               {bookings.map((b) => (

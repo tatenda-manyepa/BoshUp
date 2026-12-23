@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { requireOwner } from "@/lib/auth";
@@ -65,9 +64,6 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/set
         )}
         {paymentsOn && upfrontAllowed && wantsUpfront && !connect?.charges_enabled && (
           <p className="hint mt-3">Until Stripe is connected, {an} tells customers you&apos;ll send payment details yourself.</p>
-        )}
-        {paymentsOn && !upfrontAllowed && (
-          <p className="hint mt-3">Taking a deposit or the full price when customers book comes with Pro and Growth. <Link className="link" href="/app/settings/billing">See plans</Link></p>
         )}
       </section>
 

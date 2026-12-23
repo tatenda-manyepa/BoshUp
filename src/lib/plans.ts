@@ -10,28 +10,30 @@ export type PaidPlan = "starter" | "pro" | "growth";
 
 export const TRIAL_DAYS = 7;
 
-export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string; features: string[]; popular?: boolean }[] = [
+export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string; blurb: string; features: string[]; popular?: boolean }[] = [
   // Same words as the pricing on the product site (index.html): keep the two in step.
   {
     id: "starter",
     name: "Starter",
     pence: 2900,
-    tagline: "Stop losing jobs.",
-    features: ["WhatsApp booking assistant", "Missed-call text-back", "BoshUp! app and diary", "One-page trade website with booking", "Business email and hosting", "Set up in about 15 minutes"],
+    tagline: "I'm losing jobs.",
+    blurb: "Books jobs on WhatsApp, sends quotes from photos and takes deposits. One extra job could cover the month.",
+    features: ["WhatsApp booking assistant", "Missed-call text-back", "BoshUp! app and diary", "JobQuote: photo-to-quote", "JobPay: deposits and payment links", "Booking page: a link to share, not a website", "One-page trade website with booking", "Business email and hosting", "Set up in about 15 minutes"],
   },
   {
     id: "pro",
     name: "Pro",
     pence: 5900,
-    tagline: "Win more work and get paid faster.",
+    tagline: "I'm too busy to keep up.",
+    blurb: "Answers calls, chases payments, asks for reviews and gives you an assistant in the app.",
     popular: true,
     features: [
       "Everything in Starter",
       "AI answers your calls: 200 minutes a month",
-      "JobQuote: photo-to-quote",
-      "JobPay: deposits, payments, chasing",
-      "JobReviews: Google review requests",
-      "JobShow: up to 8 posts a month",
+      "JobReviews: feedback and Google review requests",
+      "Automatic payment reminders",
+      "Pre-job checklist on your phone",
+      "Your own assistant in the app",
       "JobBrief: your Monday summary",
       "Multi-page website",
     ],
@@ -40,12 +42,15 @@ export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string
     id: "growth",
     name: "Growth",
     pence: 9900,
-    tagline: "Run it like a proper business.",
+    tagline: "I want to grow.",
+    blurb: "Adds Penny and Frank, a team and social posts.",
     features: [
       "Everything in Pro",
       "AI answers your calls: 500 minutes a month",
+      "JobShow: up to 8 social posts a month",
       "The Gaffer: your AI growth guy",
       "The Books: your AI money whizz",
+      "Your team: pass jobs on",
       "Weekly priorities in your Monday Brief",
       "Accounting and bank connections",
     ],
@@ -119,14 +124,25 @@ export function canAnswerCustomers(b: BillingFields, now = new Date()): boolean 
   return access(b, now).state !== "ended";
 }
 
+/** Comes with every plan and the free trial (JobQuote, payment links, deposits). */
+export function hasAnyPlan(b: BillingFields, now = new Date()): boolean {
+  return !isSuspended(b) && access(b, now).state !== "ended";
+}
+
 /**
- * Jo inside the app (the owner's assistant) comes with Pro and Growth, and with
- * the free trial so everyone can try it. Starter keeps Jo on WhatsApp only.
+ * Comes with Pro and Growth, and with the free trial so everyone can try it:
+ * the pre-job checklist, feedback and Google reviews, aftercare, and automatic
+ * payment reminders.
  */
-export function hasOwnerJo(b: BillingFields, now = new Date()): boolean {
+export function hasPro(b: BillingFields, now = new Date()): boolean {
   if (isSuspended(b)) return false;
   const a = access(b, now);
   return a.state === "trial" || (a.state === "paid" && a.plan !== "starter");
+}
+
+/** Jo inside the app (the owner's assistant) is part of Pro. Starter keeps Jo on WhatsApp only. */
+export function hasOwnerJo(b: BillingFields, now = new Date()): boolean {
+  return hasPro(b, now);
 }
 
 /** The Books and The Gaffer, the advisors, come with Growth (and the free trial, so everyone can see them). */

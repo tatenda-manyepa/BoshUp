@@ -114,7 +114,7 @@ export function BusinessPageView({ b, services, phone }: { b: Business; services
           <Logo className="origin-left scale-75" />
         </Link>
         <span>
-          Bookings by BoshUp! · <Link className="hover:underline" href="/privacy">Privacy</Link> · <Link className="hover:underline" href={`/report?b=${b.id}`}>Report this business</Link>
+          Booking page by BoshUp! · <Link className="hover:underline" href="/privacy">Privacy</Link> · <Link className="hover:underline" href={`/report?b=${b.id}`}>Report this business</Link>
         </span>
       </footer>
     </main>

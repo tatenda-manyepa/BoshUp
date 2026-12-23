@@ -15,6 +15,7 @@ const DEFAULTS: Record<string, () => Row> = {
   customers: () => ({ name: null, phone: null, postcode: null, address: null, lat: null, lng: null, notes: null, created_at: new Date().toISOString() }),
   bookings: () => ({ status: "pending", deposit_status: "none", created_at: new Date().toISOString() }),
   handovers: () => ({ resolved_at: null, urgent: false, created_at: new Date().toISOString() }),
+  voice_calls: () => ({ status: "live", is_test: false, seconds: 0, actions: [], summary: null, followup: null, check_note: null, ended_at: null }),
 };
 
 const UNIQUE: Record<string, string[][]> = {
