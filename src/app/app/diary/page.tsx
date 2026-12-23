@@ -155,8 +155,8 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                 <div className="space-y-2">
                   {list.map((b) => (
                     <div key={b.id} className="card flex flex-wrap items-center justify-between gap-3 py-4">
-                      <div className="flex items-center gap-4">
-                        <p className="w-28 text-sm font-bold">{fmtTime(b.starts_at, tz)}–{fmtTime(b.ends_at, tz)}</p>
+                      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+                        <p className="shrink-0 text-sm font-bold sm:w-28">{fmtTime(b.starts_at, tz)}–{fmtTime(b.ends_at, tz)}</p>
                         <div>
                           <p className="font-semibold">
                             {b.services?.name ?? "Booking"}
@@ -189,7 +189,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
                         {b.conversation_id && <Link className="link text-xs" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
                         {["pending", "confirmed"].includes(b.status) && <Directions place={b} />}
                         {isOwner && ["pending", "confirmed"].includes(b.status) && (
@@ -199,7 +199,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                         {isOwner && !(b.deposit_full && b.deposit_status === "paid") && (b.status === "completed" || (b.status === "confirmed" && Date.parse(b.starts_at) <= now)) && (
                           <GetPaid job={b} stripeReady={stripeReady} assistant={business.agent_name || "Jo"} autoSend={isFixedPrice(b.services)} suggested={suggestedAmount(b.services?.price_from_pence, b.deposit_status === "paid" ? b.deposit_pence : 0)} />
                         )}
-                        {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} />}
+                        {["pending", "confirmed"].includes(b.status) && <CancelButton id={b.id} assistant={business.agent_name || "Jo"} paid={b.deposit_status === "paid"} passedTo={b.sub_name && b.handoff_status !== "declined" ? b.sub_name : null} />}
                         <StatusChip status={b.status} />
                       </div>
                     </div>

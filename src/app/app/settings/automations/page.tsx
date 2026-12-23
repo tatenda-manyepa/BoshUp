@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { automationsFor } from "@/lib/trade-defaults";
 import { saveAutomations } from "../actions";
 import { ResetWords } from "./reset-words";
@@ -45,7 +45,7 @@ function Card({
 }
 
 export default async function AutomationsPage() {
-  const { business } = await requireBusiness();
+  const { business } = await requireOwner();
   const a = automationsFor(business);
   const trade = business.trade || "your trade";
 

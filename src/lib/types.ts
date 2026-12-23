@@ -154,6 +154,10 @@ export type Booking = {
   paid_pence?: number | null;
   payment_method?: string | null;
   conversation_id: string | null;
+  // Passed to a team member or someone outside BoshUp! (migration 0011).
+  assigned_to?: string | null;
+  sub_name?: string | null;
+  handoff_status?: string | null;
   created_at: string;
 };
 

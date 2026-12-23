@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DateTime } from "luxon";
 import { ActionForm } from "@/components/action-form";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { googleConfigured } from "@/lib/google-calendar";
@@ -14,7 +14,7 @@ import { RemoveTimeOff } from "./remove-time-off";
 export const metadata: Metadata = { title: "Hours" };
 
 export default async function HoursPage({ searchParams }: PageProps<"/app/settings/hours">) {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const { google } = await searchParams;
   const gcal = googleConfigured()
     ? (await createAdminClient().from("google_calendar_links").select("google_email, last_synced_at, last_error").eq("business_id", business.id).maybeSingle<{ google_email: string | null; last_synced_at: string | null; last_error: string | null }>()).data

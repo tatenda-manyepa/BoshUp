@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
 import { connectAccountFor } from "@/lib/deposits";
 import { env } from "@/lib/env";
-import { hasPayments, paymentShareLink, recordJobPaid, requestJobPayment } from "@/lib/job-payments";
+import { AlreadyPaidError, hasPayments, paymentShareLink, recordJobPaid, requestJobPayment } from "@/lib/job-payments";
 import { parsePounds, poundsExact } from "@/lib/payment-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult } from "./actions";
@@ -36,6 +36,10 @@ export async function sendPaymentLink(id: string, amount: string): Promise<GetPa
     const share = paymentShareLink(job.customers?.phone ?? null, { customerName: job.customers?.name ?? null, businessName: business.name, service: job.services?.name ?? "job", amountPence: pence, link: r.link });
     return { ok: true, message: "WhatsApp couldn't send it from your business number, so send it yourself:", share, link: r.link };
   } catch (err) {
+    if (err instanceof AlreadyPaidError) {
+      revalidatePath("/app", "layout");
+      return { ok: false, error: "They've already paid for this by card, so there's nothing to send." };
+    }
     console.error("Payment request failed", id, err);
     return { ok: false, error: "Couldn't set up the payment. Try again in a moment." };
   }
@@ -48,7 +52,16 @@ export async function markJobPaid(id: string, amount: string, method: "cash" | "
   const pence = parsePounds(amount);
   if (!pence) return { ok: false, error: "Enter the amount paid, e.g. 120 or 120.50." };
   if (!["cash", "bank", "other"].includes(method)) return { ok: false, error: "Pick how they paid." };
-  await recordJobPaid(createAdminClient(), business.id, id, pence, method);
+  try {
+    await recordJobPaid(createAdminClient(), business.id, id, pence, method);
+  } catch (err) {
+    if (err instanceof AlreadyPaidError) {
+      revalidatePath("/app", "layout");
+      return { ok: false, error: "They've already paid for this by card. Don't take the money twice." };
+    }
+    console.error("Recording a payment failed", id, err);
+    return { ok: false, error: "Couldn't save that. Try again in a moment." };
+  }
   revalidatePath("/app", "layout");
   return { ok: true, message: `Marked as paid, ${poundsExact(pence)}.` };
 }

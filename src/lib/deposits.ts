@@ -163,11 +163,31 @@ export async function createDepositLink(
 
 type SessionState = { id: string; payment_status?: string; payment_intent?: string | null; metadata?: Record<string, string> };
 
+/**
+ * The booking is off: close its unpaid deposit link so nobody pays for a job
+ * that isn't happening. If they paid a moment ago, that's recorded instead.
+ */
+export async function closeDepositLink(db: SupabaseClient, bookingId: string): Promise<void> {
+  const { data: b } = await db.from("bookings").select("id, business_id, deposit_session_id, deposit_status").eq("id", bookingId).maybeSingle<{ id: string; business_id: string; deposit_session_id: string | null; deposit_status: string }>();
+  if (!b?.deposit_session_id || b.deposit_status !== "requested" || !env.stripeConfigured()) return;
+  const acct = await connectAccountFor(db, b.business_id);
+  if (!acct) return;
+  try {
+    await stripe("POST", `checkout/sessions/${b.deposit_session_id}/expire`, {}, undefined, acct.account_id);
+    await db.from("bookings").update({ deposit_status: "none" }).eq("id", b.id).eq("deposit_status", "requested");
+  } catch {
+    // Stripe won't close a link that's been paid or has already run out.
+    await settleDeposit(db, b.id).catch((err) => console.error("Deposit check failed", b.id, err));
+  }
+}
+
 /** Mark a deposit paid if Stripe says so. Safe to call more than once. Returns true when it's paid. */
 export async function settleDeposit(db: SupabaseClient, bookingId: string, sessionId?: string | null): Promise<boolean> {
   const { data: b } = await db.from("bookings").select("id, business_id, deposit_session_id, deposit_status").eq("id", bookingId).maybeSingle<{ id: string; business_id: string; deposit_session_id: string | null; deposit_status: string }>();
   if (!b?.deposit_session_id) return false;
   if (b.deposit_status === "paid") return true;
+  // Refunded stays refunded: Stripe still calls the original checkout "paid".
+  if (b.deposit_status === "refunded") return false;
   if (sessionId && sessionId !== b.deposit_session_id) return false;
   const acct = await connectAccountFor(db, b.business_id);
   if (!acct) return false;
@@ -182,16 +202,16 @@ async function markPaid(db: SupabaseClient, bookingId: string, paymentIntent: st
     .from("bookings")
     .update({ deposit_status: "paid", deposit_paid_at: new Date().toISOString(), deposit_payment_intent: paymentIntent })
     .eq("id", bookingId)
-    .neq("deposit_status", "paid")
-    .select("id, business_id, deposit_pence, deposit_full, services(name), customers(name)")
-    .maybeSingle<{ id: string; business_id: string; deposit_pence: number | null; deposit_full: boolean | null; services: { name: string } | null; customers: { name: string | null } | null }>();
+    .in("deposit_status", ["none", "requested"])
+    .select("id, business_id, status, deposit_pence, deposit_full, services(name), customers(name)")
+    .maybeSingle<{ id: string; business_id: string; status: string; deposit_pence: number | null; deposit_full: boolean | null; services: { name: string } | null; customers: { name: string | null } | null }>();
   if (!data) return; // already marked
   const { data: business } = await db.from("businesses").select("*").eq("id", data.business_id).maybeSingle<Business>();
   if (!business) return;
   const { alertOwner } = await import("@/lib/owner-alert");
   await alertOwner(db, business, {
-    title: data.deposit_full ? "Paid in full" : "Deposit paid",
-    body: `${data.customers?.name ?? "A customer"} paid £${((data.deposit_pence ?? 0) / 100).toFixed(2)} for ${data.services?.name ?? "their booking"}. It's in your Stripe account.`,
+    title: data.status === "cancelled" ? "Paid for a cancelled booking" : data.deposit_full ? "Paid in full" : "Deposit paid",
+    body: `${data.customers?.name ?? "A customer"} paid £${((data.deposit_pence ?? 0) / 100).toFixed(2)} for ${data.services?.name ?? "their booking"}. ${data.status === "cancelled" ? "The booking was cancelled, so refund it: Diary, Show cancelled." : "It's in your Stripe account."}`,
     url: "/app/diary",
     tag: `deposit-${data.id}`,
   }).catch((err) => console.error("Deposit alert failed", err));

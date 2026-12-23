@@ -17,19 +17,22 @@ export const requireUser = cache(async () => {
 /** The signed-in user's business. Sends users without one to the setup wizard. */
 export const requireBusiness = cache(async () => {
   const { supabase, userId, email } = await requireUser();
-  const { data: membership } = await supabase
+  const { data: membership, error } = await supabase
     .from("business_members")
     .select("business_id, role")
     .eq("user_id", userId)
     .order("created_at")
     .limit(1)
     .maybeSingle();
+  // A database hiccup must not send an existing owner back through sign-up.
+  if (error) throw new Error(`Loading your business failed: ${error.message}`);
   if (!membership) redirect("/onboarding");
-  const { data: business } = await supabase
+  const { data: business, error: businessError } = await supabase
     .from("businesses")
     .select("*")
     .eq("id", membership.business_id)
-    .single<Business>();
+    .maybeSingle<Business>();
+  if (businessError) throw new Error(`Loading your business failed: ${businessError.message}`);
   if (!business) redirect("/onboarding");
   const role: Role = membership.role === "staff" ? "staff" : "owner";
   return { supabase, userId, email, business, role, isOwner: role === "owner" };

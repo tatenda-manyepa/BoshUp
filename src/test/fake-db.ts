@@ -122,6 +122,9 @@ class Query implements PromiseLike<{ data: unknown; error: unknown; count?: numb
     this.max = n;
     return this;
   }
+  returns<T>() {
+    return this as unknown as PromiseLike<{ data: T | null; error: { message: string; code?: string } | null }>;
+  }
   single<T>() {
     this.mode = "single";
     return this as unknown as PromiseLike<{ data: T; error: { message: string; code?: string } | null }>;

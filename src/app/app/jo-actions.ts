@@ -9,6 +9,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const HISTORY_LIMIT = 30;
 const MAX_LENGTH = 2000;
+/** Each question costs a real AI answer. Far more than anyone needs in a day. */
+const MAX_A_DAY = 100;
 
 export type JoState =
   | { allowed: false }
@@ -59,6 +61,8 @@ export async function askJo(text: string): Promise<{ ok: true; reply: string } |
   if (!body) return { ok: false, error: `Type a message for ${business.agent_name || "Jo"}.` };
 
   const db = createAdminClient();
+  const { count } = await db.from("jo_messages").select("id", { count: "exact", head: true }).eq("business_id", business.id).eq("role", "user").gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+  if ((count ?? 0) >= MAX_A_DAY) return { ok: false, error: `You've asked ${business.agent_name || "Jo"} ${MAX_A_DAY} questions today, which is the limit. Try again tomorrow.` };
   const { data: rows } = await db
     .from("jo_messages")
     .select("role, body")

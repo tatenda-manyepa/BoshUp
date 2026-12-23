@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { saveConnection } from "@/lib/whatsapp/connection";
 import { exchangeCodeForToken, getNumberInfo, GraphError, registerNumber, subscribeApp } from "@/lib/whatsapp/api";
@@ -14,7 +14,7 @@ const Body = z.object({
 
 /** Finishes Meta Embedded Signup: swaps the code for a token and links the number to this business. */
 export async function POST(request: NextRequest) {
-  const { business } = await requireBusiness();
+  const { business } = await requireOwner();
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Missing signup details from Meta." }, { status: 400 });
   const { code, phone_number_id, waba_id, coexistence } = parsed.data;

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { safeNext } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -13,13 +14,22 @@ export async function GET(request: NextRequest) {
   const tokenHash = params.get("token_hash");
   const type = params.get("type") as EmailOtpType | null;
   const fallback = type === "recovery" ? "/?auth=reset" : "/app";
-  const next = params.get("next") ?? fallback;
+  const next = safeNext(params.get("next"), fallback);
   const supabase = await createClient();
+  let failed = !(code || (tokenHash && type));
   if (code) {
-    await supabase.auth.exchangeCodeForSession(code);
+    failed = Boolean((await supabase.auth.exchangeCodeForSession(code)).error);
   } else if (tokenHash && type) {
-    await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    failed = Boolean((await supabase.auth.verifyOtp({ token_hash: tokenHash, type })).error);
   }
-  const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : fallback;
-  return NextResponse.redirect(new URL(safeNext, request.url));
+  if (failed && !next.startsWith("/?auth=reset")) {
+    // A link opened on a different phone or browser from the sign-up can't log
+    // them in there, but a code means Supabase did confirm the email.
+    const login = new URL("/", request.url);
+    login.searchParams.set("auth", "login");
+    login.searchParams.set("next", next);
+    login.searchParams.set("link", code ? "confirmed" : "expired");
+    return NextResponse.redirect(login);
+  }
+  return NextResponse.redirect(new URL(next, request.url));
 }

@@ -92,10 +92,46 @@ async function sendLink(db: SupabaseClient, business: Business, job: JobRow, amo
   }
 }
 
+/** The customer already paid by card, so there's nothing to ask for or record. */
+export class AlreadyPaidError extends Error {
+  constructor() {
+    super("The customer has already paid for this by card.");
+  }
+}
+
+/**
+ * Ask Stripe about the last checkout opened for this job. Paid (even if the
+ * customer closed the page before we heard) is recorded now, so nobody is
+ * chased for, or charged for, something they've paid.
+ */
+async function lastCheckout(db: SupabaseClient, job: Pick<JobRow, "id" | "business_id" | "payment_session_id">): Promise<"paid" | "open" | "processing" | "none"> {
+  if (!job.payment_session_id || !env.stripeConfigured()) return "none";
+  const acct = await connectAccountFor(db, job.business_id);
+  if (!acct) return "none";
+  const s = await stripe<SessionState & { status?: string }>("GET", `checkout/sessions/${job.payment_session_id}`, {}, undefined, acct.account_id);
+  if (s.payment_status === "paid") {
+    await markCardPaid(db, job.id, s);
+    return "paid";
+  }
+  if (s.status === "complete") return "processing";
+  return s.status === "open" ? "open" : "none";
+}
+
+/** Before the amount changes or the job is marked paid another way: close the old checkout, so it can't be paid as well. */
+async function closeCheckout(db: SupabaseClient, job: Pick<JobRow, "id" | "business_id" | "payment_session_id" | "payment_status">) {
+  if (job.payment_status === "paid") throw new AlreadyPaidError();
+  const state = await lastCheckout(db, job);
+  if (state === "paid" || state === "processing") throw new AlreadyPaidError();
+  if (state !== "open") return;
+  const acct = await connectAccountFor(db, job.business_id);
+  if (acct) await stripe("POST", `checkout/sessions/${job.payment_session_id}/expire`, {}, undefined, acct.account_id);
+}
+
 /** Ask for payment after the job. Marks the job done. Returns how the link went and the link itself. */
 export async function requestJobPayment(db: SupabaseClient, business: Business, bookingId: string, amountPence: number): Promise<{ sent: "sent" | "manual"; link: string }> {
   const job = await loadJob(db, { id: bookingId });
   if (!job || job.business_id !== business.id) throw new Error("Booking not found");
+  await closeCheckout(db, job);
   const token = job.payment_token ?? newToken();
   const now = new Date().toISOString();
   // A new amount means a new checkout; the old one (if any) is dropped.
@@ -111,6 +147,9 @@ export async function requestJobPayment(db: SupabaseClient, business: Business, 
 
 /** Cash, bank transfer or anything else the owner took themselves. */
 export async function recordJobPaid(db: SupabaseClient, businessId: string, bookingId: string, amountPence: number, method: "cash" | "bank" | "other") {
+  const job = await loadJob(db, { id: bookingId });
+  if (!job || job.business_id !== businessId) throw new Error("Booking not found");
+  await closeCheckout(db, job);
   const { error } = await db
     .from("bookings")
     .update({ status: "completed", payment_status: "paid", paid_pence: amountPence, payment_method: method, paid_at: new Date().toISOString() })
@@ -128,7 +167,9 @@ export async function checkoutForToken(db: SupabaseClient, token: string): Promi
   if (!job) return null;
   if (job.payment_status === "paid") return { paid: job.id };
   if (job.payment_status !== "requested" || !job.amount_due_pence) return null;
-  if (job.payment_session_url && job.payment_session_at && Date.now() - Date.parse(job.payment_session_at) < 20 * 3_600_000) return { url: job.payment_session_url };
+  const last = await lastCheckout(db, job);
+  if (last === "paid" || last === "processing") return { paid: job.id };
+  if (last === "open" && job.payment_session_url && job.payment_session_at && Date.now() - Date.parse(job.payment_session_at) < 20 * 3_600_000) return { url: job.payment_session_url };
   const [acct, { data: business }] = await Promise.all([
     connectAccountFor(db, job.business_id),
     db.from("businesses").select("id, name").eq("id", job.business_id).maybeSingle<{ id: string; name: string }>(),
@@ -204,6 +245,12 @@ export async function sendDuePaymentReminders(db: SupabaseClient, now = new Date
   let reminded = 0;
   for (const job of data ?? []) {
     if (!isPaymentReminderDue(job, now) || !job.payment_token || !job.amount_due_pence) continue;
+    // Paid without us hearing? Then there's nothing to chase. If Stripe can't say, wait for the next run.
+    const last = await lastCheckout(db, job).catch((err) => {
+      console.error("Checking payment failed", job.id, err);
+      return "processing" as const;
+    });
+    if (last === "paid" || last === "processing") continue;
     // Claim it first so two runs never both send.
     const { data: claimed } = await db.from("bookings").update({ payment_reminded_at: now.toISOString() }).eq("id", job.id).is("payment_reminded_at", null).select("id").maybeSingle();
     if (!claimed) continue;
@@ -247,7 +294,9 @@ export async function chaseUnpaid(db: SupabaseClient, business: Business, now = 
   let manual = 0;
   for (const job of data ?? []) {
     if (!job.payment_token || !job.amount_due_pence) continue;
-    if (job.payment_reminded_at && job.payment_reminded_at > dayAgo) continue;
+    if (job.payment_reminded_at && Date.parse(job.payment_reminded_at) > Date.parse(dayAgo)) continue;
+    const last = await lastCheckout(db, job).catch(() => "processing" as const);
+    if (last === "paid" || last === "processing") continue;
     await db.from("bookings").update({ payment_reminded_at: now.toISOString() }).eq("id", job.id);
     if ((await sendLink(db, business, job, job.amount_due_pence, true)) === "sent") sent++;
     else manual++;

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { env } from "@/lib/env";
+import { opsAlert } from "@/lib/ops-alert";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processWebhook } from "@/lib/whatsapp/inbound";
 import { verifySignature } from "@/lib/whatsapp/signature";
@@ -33,19 +34,25 @@ export async function POST(request: NextRequest) {
   }
 
   const db = createAdminClient();
-  // Store first, so nothing is lost if processing fails.
-  const { data: event } = await db
+  // Store first, so nothing is lost if processing fails: the 15-minute job retries
+  // anything left unfinished. If even that fails, a 500 makes Meta send it again.
+  const { data: event, error: saveError } = await db
     .from("webhook_events")
     .insert({ provider: "whatsapp", payload })
     .select("id")
     .single();
+  if (saveError) {
+    console.error("WhatsApp delivery not saved", saveError.message);
+    return new Response("Try again", { status: 500 });
+  }
 
   try {
     await processWebhook(db, payload as Parameters<typeof processWebhook>[1]);
     if (event) await db.from("webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", event.id);
   } catch (err) {
     console.error("WhatsApp webhook processing failed", err);
-    if (event) await db.from("webhook_events").update({ error: String(err) }).eq("id", event.id);
+    if (event) await db.from("webhook_events").update({ error: String(err).slice(0, 1000) }).eq("id", event.id);
+    await opsAlert("webhook", "a WhatsApp message failed (it will be retried)", err);
   }
 
   return new Response("OK", { status: 200 });

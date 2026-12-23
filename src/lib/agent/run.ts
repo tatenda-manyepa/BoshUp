@@ -30,7 +30,8 @@ type CreateMessage = (params: Anthropic.MessageCreateParamsNonStreaming) => Prom
 
 let client: Anthropic | null = null;
 const defaultCreate: CreateMessage = (params) => {
-  client ??= new Anthropic({ apiKey: env.anthropicKey() });
+  // Netlify stops a WhatsApp reply after 60 seconds, so don't sit on one slow call.
+  client ??= new Anthropic({ apiKey: env.anthropicKey(), timeout: 20_000, maxRetries: 2 });
   return client.messages.create(params);
 };
 

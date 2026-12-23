@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { connectAccountFor, hasDeposits, refreshAccount, type ConnectRow } from "@/lib/deposits";
 import { hasPayments } from "@/lib/job-payments";
 import { env } from "@/lib/env";
@@ -14,7 +14,7 @@ import { ServiceEditor } from "./service-editor";
 export const metadata: Metadata = { title: "Services" };
 
 export default async function ServicesPage({ searchParams }: PageProps<"/app/settings/services">) {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const { stripe: stripeParam, why } = await searchParams;
   const stripeWhy = typeof why === "string" ? why.slice(0, 300) : "";
   const { data } = await supabase.from("services").select("*").eq("business_id", business.id).eq("active", true).order("sort").order("created_at");

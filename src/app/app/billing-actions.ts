@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { isPaidPlan, isSuspended } from "@/lib/plans";
 import { billingPortalUrl, startCheckout } from "@/lib/stripe";
@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Pick a plan: off to Stripe Checkout, or to Stripe's billing page if they already pay. */
 export async function choosePlan(form: FormData) {
-  const { business, email } = await requireBusiness();
+  const { business, email } = await requireOwner();
   if (isSuspended(business)) redirect("/app");
   const plan = form.get("plan");
   if (!isPaidPlan(plan)) redirect("/app/settings/billing?error=plan");
@@ -28,7 +28,7 @@ export async function choosePlan(form: FormData) {
 
 /** Change card, switch plan, download invoices or cancel, on Stripe's own page. */
 export async function openBillingPortal() {
-  const { business } = await requireBusiness();
+  const { business } = await requireOwner();
   if (!business.stripe_customer_id || !env.stripeConfigured()) redirect("/app/settings/billing");
   let url: string;
   try {

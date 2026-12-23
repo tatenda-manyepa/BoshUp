@@ -21,14 +21,14 @@ export function HoursEditor({ initial }: { initial: Row[] }) {
           return (
             <div key={name} className="flex flex-wrap items-start gap-3 border-b border-line pb-4 last:border-0 last:pb-0">
               <p className="w-28 pt-2 text-sm font-semibold">{name}</p>
-              <div className="flex-1 space-y-2">
+              <div className="w-full space-y-2 sm:w-auto sm:flex-1">
                 {dayRows.length === 0 && <p className="pt-2 text-sm text-muted">Closed</p>}
                 {dayRows.map(({ r, i }) => (
                   <div key={i} className="flex items-center gap-2">
-                    <input type="time" className="input w-32" value={r.start} onChange={(e) => update(i, { start: e.target.value })} aria-label={`${name} start`} />
+                    <input type="time" className="input min-w-0 flex-1 px-2.5 sm:w-32 sm:flex-none sm:px-3.5" value={r.start} onChange={(e) => update(i, { start: e.target.value })} aria-label={`${name} start`} />
                     <span className="text-muted">to</span>
-                    <input type="time" className="input w-32" value={r.end} onChange={(e) => update(i, { end: e.target.value })} aria-label={`${name} finish`} />
-                    <button className="text-sm text-red-700" onClick={() => setRows((l) => l.filter((_, j) => j !== i))} aria-label="Remove">Remove</button>
+                    <input type="time" className="input min-w-0 flex-1 px-2.5 sm:w-32 sm:flex-none sm:px-3.5" value={r.end} onChange={(e) => update(i, { end: e.target.value })} aria-label={`${name} finish`} />
+                    <button className="shrink-0 px-1 py-2 text-sm text-red-700" onClick={() => setRows((l) => l.filter((_, j) => j !== i))} aria-label={`Remove ${name} ${r.start} to ${r.end}`}><span className="sm:hidden" aria-hidden="true">✕</span><span className="hidden sm:inline">Remove</span></button>
                   </div>
                 ))}
               </div>

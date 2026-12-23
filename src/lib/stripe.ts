@@ -153,6 +153,15 @@ type Subscription = StripeObject & {
 
 /** Copy a subscription's state onto its business. Safe to call any number of times. */
 export async function applySubscription(db: SupabaseClient, sub: Subscription) {
+  // A checkout that was started but not paid for (e.g. the bank's check was abandoned) changes nothing.
+  if (sub.status === "incomplete" || sub.status === "incomplete_expired") return;
+  const businessId = sub.metadata?.business_id;
+  if (!["active", "trialing", "past_due"].includes(sub.status)) {
+    // News about an old plan must not end the one they're paying for now.
+    const current = db.from("businesses").select("stripe_subscription_id, subscription_status");
+    const { data: b } = await (businessId ? current.eq("id", businessId) : current.eq("stripe_customer_id", sub.customer)).maybeSingle<{ stripe_subscription_id: string | null; subscription_status: string | null }>();
+    if (b?.stripe_subscription_id && b.stripe_subscription_id !== sub.id && ["active", "trialing", "past_due"].includes(b.subscription_status ?? "")) return;
+  }
   const item = sub.items?.data?.[0];
   const plan = planFromLookupKey(item?.price?.lookup_key);
   const periodEnd = item?.current_period_end ?? sub.current_period_end;
@@ -164,7 +173,6 @@ export async function applySubscription(db: SupabaseClient, sub: Subscription) {
     cancel_at_period_end: Boolean(sub.cancel_at_period_end),
     current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
   };
-  const businessId = sub.metadata?.business_id;
   const query = db.from("businesses").update(update);
   const { error } = businessId ? await query.eq("id", businessId) : await query.eq("stripe_customer_id", sub.customer);
   if (error) throw new Error(`Saving subscription failed: ${error.message}`);

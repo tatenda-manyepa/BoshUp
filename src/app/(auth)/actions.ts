@@ -4,6 +4,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { safeNext } from "@/lib/safe-next";
 import { waDigits } from "@/lib/team";
 
 export type AuthState = { error?: string; message?: string; existing?: boolean; email?: string; expired?: boolean; reset?: boolean };
@@ -12,11 +13,6 @@ const Credentials = z.object({
   email: z.string().trim().email("Enter a valid email address."),
   password: z.string().min(8, "Use at least 8 characters for your password."),
 });
-
-function safeNext(next: FormDataEntryValue | null, fallback: string) {
-  const value = typeof next === "string" ? next : "";
-  return value.startsWith("/") && !value.startsWith("//") ? value : fallback;
-}
 
 /** A UK or + mobile typed where an email could go, as +44…; null if it's not one. */
 function asPhone(value: FormDataEntryValue | null): string | null {
@@ -40,6 +36,12 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const parsed = Credentials.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { error: /email/i.test(parsed.error.issues[0].message) ? "Enter your email or mobile number." : parsed.error.issues[0].message };
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
+  if (error?.code === "email_not_confirmed") {
+    // The right password, but they never opened the confirmation email: send it again.
+    const next = safeNext(formData.get("next"), "/onboarding");
+    const { error: resendError } = await supabase.auth.resend({ type: "signup", email: parsed.data.email, options: { emailRedirectTo: `${env.appUrl()}/auth/callback?next=${encodeURIComponent(next)}` } });
+    return { error: resendError ? "Confirm your email first: open the link we sent you (check spam or junk too)." : "Confirm your email first. We've just sent you a new link (check spam or junk too)." };
+  }
   if (error) return { error: "That email and password don't match. Try again, or reset your password.", reset: true };
   redirect(safeNext(formData.get("next"), "/app"));
 }

@@ -8,7 +8,7 @@ import { hasOwnerJo } from "@/lib/plans";
 import { env } from "@/lib/env";
 import { AskJoButton } from "./jo-panel";
 import { PushSetup } from "./push-setup";
-import { fmtDayTime, fmtRelative, fmtTime } from "@/lib/format";
+import { fmtDayTime, fmtRelative, fmtTime, handoverTitle } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
 import { GetPaid } from "./get-paid";
 import { Directions } from "./directions";
@@ -165,7 +165,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
             {handovers.data?.map((h) => (
               <div key={h.id} className={`card flex flex-wrap items-start justify-between gap-3 ${h.urgent ? "border-red-300" : ""}`}>
                 <div>
-                  <p className="font-semibold">{h.urgent ? "Urgent: " : ""}{h.reason.replace(/_/g, " ")}</p>
+                  <p className="font-semibold">{h.urgent ? "Urgent: " : ""}{handoverTitle(h.reason)}</p>
                   <p className="text-sm text-muted">{h.summary}</p>
                   <p className="mt-1 text-xs text-muted">{fmtRelative(h.created_at)}</p>
                 </div>

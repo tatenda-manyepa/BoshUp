@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireBusiness, requireOwner } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { isAvatarId } from "@/lib/avatars";
 import { RESERVED_SLUGS, SLUG_RE } from "@/lib/business-page";
 import { checkPostcode, normalisePostcode } from "@/lib/geo";
@@ -35,7 +35,7 @@ const General = z.object({
 });
 
 export async function saveGeneral(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const parsed = General.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const g = parsed.data;
@@ -106,7 +106,7 @@ const Automations = z.object({
 
 /** Settings > Automations: what BoshUp! sends, and the words it uses. */
 export async function saveAutomations(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const parsed = Automations.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const a = parsed.data;
@@ -133,7 +133,7 @@ export async function saveAutomations(_prev: ActionResult | null, form: FormData
 
 /** Put all the words back to the trade's defaults (switches stay as they are). */
 export async function resetAutomationWords(): Promise<ActionResult> {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const { error } = await supabase
     .from("businesses")
     .update({ reminder_note: null, job_checklist: null, feedback_questions: null, aftercare_message: null })
@@ -162,7 +162,7 @@ const ServiceForm = z.object({
 const pence = (v?: string) => (v == null || v.trim() === "" ? null : Math.round(Number(v) * 100));
 
 export async function saveService(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const parsed = ServiceForm.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const s = parsed.data;
@@ -204,7 +204,7 @@ export async function saveService(_prev: ActionResult | null, form: FormData): P
 }
 
 export async function archiveService(id: string): Promise<ActionResult> {
-  const { supabase } = await requireBusiness();
+  const { supabase } = await requireOwner();
   await supabase.from("services").update({ active: false }).eq("id", id);
   revalidatePath("/app/settings/services");
   return { ok: true };
@@ -215,7 +215,7 @@ const HoursForm = z.array(
 );
 
 export async function saveHours(rows: z.input<typeof HoursForm>): Promise<ActionResult> {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const parsed = HoursForm.safeParse(rows);
   if (!parsed.success) return { ok: false, error: "Check the times." };
   if (parsed.data.some((r) => r.end.slice(0, 5) <= r.start.slice(0, 5))) return { ok: false, error: "Each finish time must be after its start time." };
@@ -232,7 +232,7 @@ export async function saveHours(rows: z.input<typeof HoursForm>): Promise<Action
 }
 
 export async function addTimeOff(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const from = String(form.get("from") ?? "");
   const to = String(form.get("to") ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return { ok: false, error: "Pick a start and end date." };
@@ -251,7 +251,7 @@ export async function addTimeOff(_prev: ActionResult | null, form: FormData): Pr
 }
 
 export async function removeTimeOff(id: string): Promise<ActionResult> {
-  const { supabase } = await requireBusiness();
+  const { supabase } = await requireOwner();
   await supabase.from("time_off").delete().eq("id", id);
   revalidatePath("/app/settings/hours");
   return { ok: true };
@@ -259,7 +259,7 @@ export async function removeTimeOff(id: string): Promise<ActionResult> {
 
 /** Developer/test route: connect a number using IDs and a token from Meta's dashboard. */
 export async function connectManually(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { business } = await requireBusiness();
+  const { business } = await requireOwner();
   const phoneNumberId = String(form.get("phone_number_id") ?? "").trim();
   const wabaId = String(form.get("waba_id") ?? "").trim();
   const token = String(form.get("token") ?? "").trim();
@@ -278,7 +278,7 @@ export async function connectManually(_prev: ActionResult | null, form: FormData
 }
 
 export async function disconnectWhatsApp(): Promise<ActionResult> {
-  const { business } = await requireBusiness();
+  const { business } = await requireOwner();
   const db = createAdminClient();
   await db.from("whatsapp_secrets").delete().eq("business_id", business.id);
   await db.from("whatsapp_accounts").delete().eq("business_id", business.id);

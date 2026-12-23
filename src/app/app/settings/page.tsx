@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AssistantFields } from "./assistant-fields";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { PushSetup } from "../push-setup";
 import { saveGeneral } from "./actions";
@@ -12,7 +12,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function GeneralSettings() {
-  const { business: b, isOwner } = await requireBusiness();
+  const { business: b, isOwner } = await requireOwner();
   const { data: wa } = isOwner ? await createAdminClient().from("whatsapp_accounts").select("status").eq("business_id", b.id).maybeSingle<{ status: string }>() : { data: null };
   const an = b.agent_name || "Jo";
   const vapid = env.vapidPublicKey();

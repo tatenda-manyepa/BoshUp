@@ -48,8 +48,6 @@ export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string
       "The Books: your AI money whizz",
       "Weekly priorities in your Monday Brief",
       "Accounting and bank connections",
-      "Quarterly review with a real person",
-      "Monthly Growth Clinic",
     ],
   },
 ];

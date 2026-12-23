@@ -1,5 +1,6 @@
 import "server-only";
-import { createDepositLink } from "@/lib/deposits";
+import { closeDepositLink, createDepositLink } from "@/lib/deposits";
+import { tellDoerCancelled } from "@/lib/booking-updates";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
@@ -39,6 +40,7 @@ export const TOOLS: Anthropic.Tool[] = [
         where: WHERE,
         date_from: { type: "string", description: "Earliest day wanted, YYYY-MM-DD (optional)" },
         date_to: { type: "string", description: "Latest day wanted, YYYY-MM-DD (optional)" },
+        moving_booking_id: { type: "string", description: "When moving an existing booking: its booking_id from get_my_bookings, so its own time doesn't count as taken" },
         part_of_day: { type: "string", enum: ["any", "morning", "afternoon", "evening"], description: "Preferred part of day (optional)" },
       },
       required: ["service_id"],
@@ -80,6 +82,19 @@ export const TOOLS: Anthropic.Tool[] = [
     name: "get_my_bookings",
     description: "List this customer's upcoming bookings (for questions like 'when is my appointment' or before cancelling).",
     input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "move_booking",
+    description:
+      "Move one of this customer's upcoming bookings to a new time they've chosen. start must be an exact start value returned by check_availability. Keeps the job details and anything already paid. Use this to change a time; never cancel and book again.",
+    input_schema: {
+      type: "object",
+      properties: {
+        booking_id: { type: "string", description: "booking_id from get_my_bookings" },
+        start: { type: "string", description: "ISO start time exactly as returned by check_availability" },
+      },
+      required: ["booking_id", "start"],
+    },
   },
   {
     name: "cancel_booking",
@@ -198,7 +213,8 @@ async function checkAvailability(t: ToolContext, input: Json): Promise<Json> {
 
   const b = t.ctx.business;
   const horizon = new Date(t.now.getTime() + (b.max_days_ahead + 1) * 86_400_000);
-  const busy = await loadBusy(t.db, b.id, new Date(t.now.getTime() - 86_400_000), horizon);
+  const moving = input.moving_booking_id ? await ownBooking(t, input.moving_booking_id) : null;
+  const busy = without(await loadBusy(t.db, b.id, new Date(t.now.getTime() - 86_400_000), horizon), moving);
   const part = (input.part_of_day as string) || "any";
   const avail = availabilityInput(t, service.duration_minutes, busy, loc.location);
   // Route-smart: with a job location, look wider and favour days already working nearby.
@@ -383,22 +399,113 @@ async function getMyBookings(t: ToolContext): Promise<Json> {
   };
 }
 
-async function cancelBooking(t: ToolContext, input: Json): Promise<Json> {
-  const { data: booking } = await t.db
+type OwnBooking = {
+  id: string;
+  service_id: string | null;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  lat: number | null;
+  lng: number | null;
+  assigned_to: string | null;
+  sub_name: string | null;
+  handoff_status: string | null;
+  deposit_status: string;
+  deposit_pence: number | null;
+};
+
+/** One of this customer's live bookings with this business, or null. */
+async function ownBooking(t: ToolContext, id: unknown): Promise<OwnBooking | null> {
+  const { data } = await t.db
     .from("bookings")
-    .select("id, starts_at, status")
-    .eq("id", String(input.booking_id))
+    .select("id, service_id, starts_at, ends_at, status, lat, lng, assigned_to, sub_name, handoff_status, deposit_status, deposit_pence")
+    .eq("id", String(id))
     .eq("customer_id", t.customer.id)
     .eq("business_id", t.ctx.business.id)
+    .maybeSingle<OwnBooking>();
+  return data && ["pending", "confirmed"].includes(data.status) ? data : null;
+}
+
+/** Busy times without the booking being moved (or its copy in Google Calendar). */
+function without(busy: AvailabilityInput["busy"], b: Pick<OwnBooking, "starts_at" | "ends_at"> | null): AvailabilityInput["busy"] {
+  if (!b) return busy;
+  const ms = (v: string | Date) => new Date(v).getTime();
+  return busy.filter((x) => !(ms(x.start) === ms(b.starts_at) && ms(x.end) === ms(b.ends_at)));
+}
+
+async function moveBooking(t: ToolContext, input: Json): Promise<Json> {
+  const b = t.ctx.business;
+  const booking = await ownBooking(t, input.booking_id);
+  if (!booking || Date.parse(booking.starts_at) <= t.now.getTime()) return { ok: false, reason: "not_found", message: "Use a booking_id from get_my_bookings." };
+  // Someone else is doing it, and their diary isn't the one we check.
+  if (booking.assigned_to || booking.sub_name) return { ok: false, reason: "ask_owner", message: "Someone else is doing this job, so hand over to the owner to agree a new time." };
+  const start = new Date(String(input.start));
+  if (Number.isNaN(start.getTime())) return { ok: false, reason: "slot_unavailable", message: "Use a start value from check_availability." };
+  const minutes = (Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60_000;
+  const end = new Date(start.getTime() + minutes * 60_000);
+  const busy = without(await loadBusy(t.db, b.id, new Date(start.getTime() - 86_400_000), new Date(end.getTime() + 86_400_000)), booking);
+  const place = booking.lat != null && booking.lng != null ? { lat: booking.lat, lng: booking.lng } : null;
+  const check = checkSlot(availabilityInput(t, minutes, busy, place), start);
+  if (!check.ok) return { ok: false, reason: "slot_unavailable", message: `${check.reason} Check availability again and offer new times.` };
+
+  const status = b.booking_mode === "auto" ? "confirmed" : "pending";
+  const { data: moved, error } = await t.db
+    .from("bookings")
+    // A new time needs its own reminder and checklist.
+    .update({ starts_at: start.toISOString(), ends_at: end.toISOString(), status, reminder_status: null, reminder_sent_at: null, checklist_status: null })
+    .eq("id", booking.id)
+    .in("status", ["pending", "confirmed"])
+    .select("id")
     .maybeSingle();
-  if (!booking || !["pending", "confirmed"].includes(booking.status)) return { ok: false, reason: "not_found" };
+  if (error) {
+    if ((error as { code?: string }).code === "23P01") return { ok: false, reason: "slot_unavailable", message: "Someone just took that time. Check availability again." };
+    throw new Error(`Moving booking failed: ${(error as { message: string }).message}`);
+  }
+  if (!moved) return { ok: false, reason: "not_found" };
+
+  const was = slotLabel(Date.parse(booking.starts_at), b.timezone);
+  const label = slotLabel(start.getTime(), b.timezone);
+  const service = t.ctx.services.find((s) => s.id === booking.service_id)?.name ?? "booking";
+  if (t.conversation.channel !== "test") {
+    await alertOwner(t.db, b, {
+      title: status === "pending" ? "New time to approve" : "Booking moved",
+      body: `${t.customer.name || "A customer"} moved their ${service} from ${was} to ${label}.${status === "pending" ? " Tap to approve." : ""}`,
+      url: status === "pending" ? "/app#needs-you" : "/app/diary",
+      tag: `booking-${booking.id}`,
+    });
+  }
+  t.actions.push(`move_booking:${status}:${label}`);
+  return {
+    ok: true,
+    booking_id: booking.id,
+    status,
+    was,
+    when: label,
+    service,
+    tell_customer:
+      (status === "pending" ? `The new time is requested; ${b.owner_name || "the owner"} will confirm shortly.` : "The new time is confirmed.") +
+      (booking.deposit_status === "paid" ? " What they've already paid carries over, so there's nothing more to pay now." : ""),
+  };
+}
+
+async function cancelBooking(t: ToolContext, input: Json): Promise<Json> {
+  const booking = await ownBooking(t, input.booking_id);
+  if (!booking) return { ok: false, reason: "not_found" };
   await t.db.from("bookings").update({ status: "cancelled" }).eq("id", booking.id);
+  await closeDepositLink(t.db, booking.id);
+  const paid = booking.deposit_status === "paid" && booking.deposit_pence ? formatPence(booking.deposit_pence) : null;
   const label = slotLabel(Date.parse(booking.starts_at), t.ctx.business.timezone);
   if (t.conversation.channel !== "test") {
-    await alertOwner(t.db, t.ctx.business, { title: "Booking cancelled", body: `${t.customer.name || "A customer"} cancelled their booking for ${label}.`, url: "/app/diary", tag: `booking-${booking.id}` });
+    const stillToTell = await tellDoerCancelled(t.db, t.ctx.business, booking, label);
+    await alertOwner(t.db, t.ctx.business, {
+      title: "Booking cancelled",
+      body: `${t.customer.name || "A customer"} cancelled their booking for ${label}.${stillToTell ? ` Let ${stillToTell} know: they were doing it.` : ""}${paid ? ` They'd paid ${paid}: refund it in the Diary under Show cancelled if you want to.` : ""}`,
+      url: "/app/diary?cancelled=1",
+      tag: `booking-${booking.id}`,
+    });
   }
   t.actions.push(`cancel_booking:${label}`);
-  return { ok: true, cancelled: label, policy: t.ctx.business.cancellation_policy };
+  return { ok: true, cancelled: label, policy: t.ctx.business.cancellation_policy, ...(paid ? { paid, tell_customer: `They'd paid ${paid}. Don't promise a refund: say ${t.ctx.business.owner_name || "the owner"} has been told and will be in touch about it.` } : {}) };
 }
 
 async function recordFeedback(t: ToolContext, input: Json): Promise<Json> {
@@ -465,6 +572,8 @@ export async function runTool(t: ToolContext, name: string, input: Json): Promis
       return saveCustomerDetails(t, input);
     case "get_my_bookings":
       return getMyBookings(t);
+    case "move_booking":
+      return moveBooking(t, input);
     case "cancel_booking":
       return cancelBooking(t, input);
     case "hand_over_to_owner":

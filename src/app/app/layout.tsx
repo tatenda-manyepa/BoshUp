@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const locked = suspended || a.state === "ended";
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-6xl gap-8 px-4 pb-28 pt-6 md:pb-10">
+    <div className="mx-auto flex min-h-screen max-w-6xl px-4 md:gap-8 pb-28 pt-6 md:pb-10">
       <aside className="sticky top-6 hidden h-[calc(100vh-3rem)] w-56 shrink-0 flex-col rounded-[22px] bg-brand-700 p-4 text-white shadow-[0_30px_60px_-25px_rgba(6,15,31,0.45)] md:flex">
         <Link href="/app" className="px-2 pt-1"><Logo tone="dark" /></Link>
         <p className="mb-6 mt-3 truncate px-2 text-sm font-medium text-white/60">{business.name}</p>
@@ -72,7 +72,12 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
         )}
 
         {suspended ? (
-          <SuspendedWall canManageBilling={Boolean(business.stripe_customer_id)} />
+          <SuspendedWall canManageBilling={isOwner && Boolean(business.stripe_customer_id)} />
+        ) : a.state === "ended" && !isOwner ? (
+          <div className="card animate-rise">
+            <h1 className="h2">{business.name}&apos;s BoshUp! plan has ended</h1>
+            <p className="mt-2 text-sm text-muted">Your jobs are safe and come back as soon as {business.owner_name || "the owner"} picks a plan. Ask them to log in.</p>
+          </div>
         ) : a.state === "ended" ? (
           <PlanWall reason={a.reason} ownerName={business.owner_name} assistant={business.agent_name || "Jo"} />
         ) : (

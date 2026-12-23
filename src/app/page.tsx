@@ -6,6 +6,7 @@ import { HeroVideos } from "./(auth)/hero-videos";
 import { ForgotPasswordForm, NewPasswordForm, ResetLinkExpired } from "./(auth)/password-forms";
 import { createClient } from "@/lib/supabase/server";
 import { LegalFooter } from "@/components/legal-footer";
+import { safeNext } from "@/lib/safe-next";
 
 type Mode = "signup" | "login";
 const MODES = ["signup", "login", "forgot", "reset"] as const;
@@ -21,10 +22,6 @@ async function hasSession() {
   }
 }
 
-function safeNext(value: unknown) {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : undefined;
-}
-
 // The front door: the hero videos, with just "Start free trial" and "Log in".
 // Only after picking one does the visitor see the email and password fields.
 export default async function Home({ searchParams }: PageProps<"/">) {
@@ -32,7 +29,14 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const view = MODES.find((m) => m === params.auth) ?? null;
   // The tabs: "Forgot password?" sits under the Log in tab.
   const mode: Mode | null = view === "signup" ? "signup" : view === "login" || view === "forgot" ? "login" : null;
-  const next = safeNext(params.next);
+  const next = safeNext(params.next, "") || undefined;
+  // From /auth/callback: what happened with the link in the email.
+  const notice =
+    params.link === "confirmed"
+      ? "Your email is confirmed. Log in to carry on."
+      : params.link === "expired"
+        ? "That link has run out or been used already. Log in to carry on, and we'll send a new one if you need it."
+        : undefined;
   const href = (m: Mode) => `/?auth=${m}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
 
   return (
@@ -76,7 +80,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               {view === "forgot" ? (
                 <ForgotPasswordForm />
               ) : (
-                <AuthForm key={mode} mode={mode} action={mode === "signup" ? signUp : signIn} next={next} />
+                <AuthForm key={mode} mode={mode} action={mode === "signup" ? signUp : signIn} next={next} notice={mode === "login" ? notice : undefined} />
               )}
             </>
           ) : (

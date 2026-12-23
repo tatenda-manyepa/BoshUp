@@ -5,7 +5,13 @@ import { requireBusiness } from "@/lib/auth";
 import { deliver, recordInbound, respond } from "@/lib/conversations";
 import { slotLabel } from "@/lib/availability";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tellDoerCancelled, updateCustomer } from "@/lib/booking-updates";
+import { closeDepositLink } from "@/lib/deposits";
+import { toE164 } from "@/lib/format";
+import { lookupPostcode, normalisePostcode } from "@/lib/geo";
 import type { Booking, Conversation } from "@/lib/types";
+
+const MAX_PRACTICE_A_DAY = 150;
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -17,40 +23,63 @@ async function loadOwnBooking(id: string) {
   return { supabase, business, booking };
 }
 
-async function tellCustomer(booking: Booking, text: string) {
-  if (!booking.conversation_id) return;
-  const db = createAdminClient();
-  const { data: conversation } = await db.from("conversations").select("*").eq("id", booking.conversation_id).single<Conversation>();
-  if (conversation) await deliver(db, conversation, "agent", text);
-}
-
 export async function approveBooking(id: string): Promise<ActionResult> {
   const { supabase, business, booking } = await loadOwnBooking(id);
   if (booking.status !== "pending") return { ok: false, error: "This booking isn't waiting for approval." };
-  await supabase.from("bookings").update({ status: "confirmed" }).eq("id", id);
+  // Only if it's still waiting: the customer may have cancelled a second ago.
+  const { data: approved, error } = await supabase.from("bookings").update({ status: "confirmed" }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
+  if (error || !approved) return { ok: false, error: error ? "Couldn't approve that just now. Try again." : "This booking isn't waiting for approval any more." };
   if (!business.first_booking_at && booking.source !== "test") {
     // Billing fields are protected from owners, so the server sets the trial clock.
     await createAdminClient().from("businesses").update({ first_booking_at: new Date().toISOString() }).eq("id", business.id).is("first_booking_at", null);
   }
-  await tellCustomer(booking, `Good news: ${business.owner_name || business.name} has confirmed your booking for *${slotLabel(Date.parse(booking.starts_at), business.timezone)}*. See you then!`);
+  const when = slotLabel(Date.parse(booking.starts_at), business.timezone);
+  await updateCustomer(createAdminClient(), business, id, {
+    text: `Good news: ${business.owner_name || business.name} has confirmed your booking for *${when}*. See you then!`,
+    update: `your booking for ${when} is confirmed.`,
+  });
   revalidatePath("/app", "layout");
   return { ok: true };
 }
 
 export async function declineBooking(id: string): Promise<ActionResult> {
   const { supabase, business, booking } = await loadOwnBooking(id);
-  await supabase.from("bookings").update({ status: "cancelled" }).eq("id", id);
-  await tellCustomer(
-    booking,
-    `Sorry, ${slotLabel(Date.parse(booking.starts_at), business.timezone)} doesn't work after all. Reply here and I'll find you another time.`,
-  );
+  if (booking.status !== "pending") return { ok: false, error: "This booking isn't waiting for approval." };
+  const { error } = await supabase.from("bookings").update({ status: "cancelled" }).eq("id", id);
+  if (error) return { ok: false, error: "Couldn't decline that just now. Try again." };
+  const db = createAdminClient();
+  await closeDepositLink(db, id);
+  const when = slotLabel(Date.parse(booking.starts_at), business.timezone);
+  await updateCustomer(db, business, id, {
+    text: `Sorry, ${when} doesn't work after all. Reply here and I'll find you another time.`,
+    update: `sorry, ${when} doesn't work after all. Reply here to pick another time.`,
+  });
   revalidatePath("/app", "layout");
   return { ok: true };
 }
 
 export async function setBookingStatus(id: string, status: "completed" | "no_show" | "cancelled"): Promise<ActionResult> {
-  const { supabase } = await loadOwnBooking(id);
-  await supabase.from("bookings").update({ status }).eq("id", id);
+  const { supabase, business, booking } = await loadOwnBooking(id);
+  if (!["completed", "no_show", "cancelled"].includes(status)) return { ok: false, error: "Pick what happened." };
+  const live = ["pending", "confirmed"].includes(booking.status);
+  if (status === "cancelled" && !live) return { ok: false, error: "This booking has already finished or been cancelled." };
+  const { error } = await supabase.from("bookings").update({ status }).eq("id", id);
+  if (error) return { ok: false, error: "Couldn't save that just now. Try again." };
+  if (status === "cancelled") {
+    const db = createAdminClient();
+    const when = slotLabel(Date.parse(booking.starts_at), business.timezone);
+    await closeDepositLink(db, id);
+    // Tidying up an old booking isn't news to the customer.
+    if (Date.parse(booking.starts_at) > Date.now()) {
+      await updateCustomer(db, business, id, {
+        text: `Sorry, ${business.owner_name || business.name} has had to cancel your booking for ${when}. Reply here and I'll find you another time.`,
+        update: `sorry, your booking for ${when} has been cancelled. Reply here to pick another time.`,
+      });
+    }
+    const stillToTell = await tellDoerCancelled(db, business, booking, when);
+    revalidatePath("/app", "layout");
+    return { ok: true, message: stillToTell ? `Cancelled. Let ${stillToTell} know: they were doing it.` : "Cancelled." };
+  }
   revalidatePath("/app", "layout");
   return { ok: true };
 }
@@ -77,12 +106,33 @@ export async function createManualBooking(_prev: ActionResult | null, form: Form
   const start = DateTime.fromISO(`${m.date}T${m.time}`, { zone: business.timezone });
   const end = start.plus({ minutes: service.duration_minutes });
 
-  const { data: customer, error: custErr } = await supabase
-    .from("customers")
-    .insert({ business_id: business.id, name: m.customerName, phone: m.customerPhone || null, postcode: m.postcode || null })
-    .select("id")
-    .single();
-  if (custErr) return { ok: false, error: custErr.code === "23505" ? "A customer with that phone number already exists." : custErr.message };
+  if (!start.isValid) return { ok: false, error: "Pick a date and time." };
+
+  // Saved as +44…, so reminders can reach them on WhatsApp.
+  const phone = m.customerPhone ? toE164(m.customerPhone) : null;
+  if (m.customerPhone && !phone) return { ok: false, error: "That phone number doesn't look right. Try 07… or +44…" };
+  const postcode = m.postcode ? (normalisePostcode(m.postcode) ?? m.postcode) : null;
+  const place = postcode ? await lookupPostcode(postcode).catch(() => null) : null;
+
+  // Someone who's been before keeps their history, rather than being added twice.
+  let customer: { id: string } | null = null;
+  if (phone) {
+    const { data: known } = await supabase.from("customers").select("id, name, postcode").eq("business_id", business.id).eq("phone", phone).maybeSingle<{ id: string; name: string | null; postcode: string | null }>();
+    if (known) {
+      customer = known;
+      const gaps = { ...(known.name ? {} : { name: m.customerName }), ...(known.postcode || !postcode ? {} : { postcode }) };
+      if (Object.keys(gaps).length) await supabase.from("customers").update(gaps).eq("id", known.id);
+    }
+  }
+  if (!customer) {
+    const { data: added, error: custErr } = await supabase
+      .from("customers")
+      .insert({ business_id: business.id, name: m.customerName, phone, postcode, lat: place?.lat ?? null, lng: place?.lng ?? null })
+      .select("id")
+      .single();
+    if (custErr || !added) return { ok: false, error: "Couldn't save that customer just now. Try again." };
+    customer = added;
+  }
 
   const { error } = await supabase.from("bookings").insert({
     business_id: business.id,
@@ -93,7 +143,9 @@ export async function createManualBooking(_prev: ActionResult | null, form: Form
     status: "confirmed",
     source: "manual",
     created_by: "owner",
-    postcode: m.postcode || null,
+    postcode,
+    lat: place?.lat ?? null,
+    lng: place?.lng ?? null,
     job_details: m.notes || null,
   });
   if (error) return { ok: false, error: error.code === "23P01" ? "That clashes with another booking." : error.message };
@@ -152,6 +204,9 @@ export async function sendTestMessage(sessionId: string, body: string): Promise<
   if (!text) return { ok: false, error: "Type a message." };
   if (!/^[a-z0-9-]{8,64}$/.test(sessionId)) return { ok: false, error: "Bad session." };
   const db = createAdminClient();
+  // Each practise message costs a real AI reply, so there's a generous daily limit.
+  const { count } = await db.from("messages").select("id, conversations!inner(channel)", { count: "exact", head: true }).eq("business_id", business.id).eq("direction", "in").eq("conversations.channel", "test").gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+  if ((count ?? 0) >= MAX_PRACTICE_A_DAY) return { ok: false, error: `That's plenty of practice for one day (${MAX_PRACTICE_A_DAY} messages). Carry on tomorrow, or connect WhatsApp for the real thing.` };
   const stored = await recordInbound(db, {
     businessId: business.id,
     channel: "test",
@@ -164,7 +219,7 @@ export async function sendTestMessage(sessionId: string, body: string): Promise<
     await respond(db, stored.conversation.id);
   } catch (err) {
     console.error("Test chat failed", err);
-    return { ok: false, error: `${business.agent_name || "Jo"} couldn't reply. Check ANTHROPIC_API_KEY is set.` };
+    return { ok: false, error: `${business.agent_name || "Jo"} couldn't reply just now. Try again in a minute.` };
   }
   revalidatePath("/app/try");
   return { ok: true };

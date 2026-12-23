@@ -7,7 +7,9 @@ import { env } from "@/lib/env";
 import { inServiceWindow, recordOutbound } from "@/lib/conversations";
 import { canAnswerCustomers } from "@/lib/plans";
 import { automationsFor } from "@/lib/trade-defaults";
-import type { Conversation, Plan } from "@/lib/types";
+import { alertOwner } from "@/lib/owner-alert";
+import type { Business, Conversation, Plan } from "@/lib/types";
+import { isTemporary, noteSendFailure } from "@/lib/whatsapp/health";
 import { reminderParams, reminderText, isReminderDue, type ReminderBooking } from "./reminder-rules";
 
 type Row = ReminderBooking & {
@@ -17,7 +19,7 @@ type Row = ReminderBooking & {
   conversation_id: string | null;
   customers: { name: string | null; phone: string | null; wa_id: string | null; opted_out_at?: string | null } | null;
   services: { name: string } | null;
-  businesses: { name: string; owner_name: string | null; timezone: string; business_type: string; reminders_enabled: boolean; reminder_note: string | null; plan: Plan; created_at: string; subscription_status: string | null; whatsapp_off_at: string | null; suspended_at: string | null } | null;
+  businesses: { id: string; owner_id: string; owner_mobile: string | null; name: string; owner_name: string | null; timezone: string; business_type: string; reminders_enabled: boolean; reminder_note: string | null; plan: Plan; created_at: string; subscription_status: string | null; whatsapp_off_at: string | null; suspended_at: string | null } | null;
 };
 
 export type ReminderRun = { checked: number; sent: number; skipped: number; failed: number };
@@ -33,7 +35,7 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
   const { data, error } = await db
     .from("bookings")
     .select(
-      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id, opted_out_at), services(name), businesses(name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status, whatsapp_off_at, suspended_at)",
+      "id, business_id, customer_id, conversation_id, starts_at, created_at, status, source, reminder_status, customers(name, phone, wa_id, opted_out_at), services(name), businesses(id, owner_id, owner_mobile, name, owner_name, timezone, business_type, reminders_enabled, reminder_note, plan, created_at, subscription_status, whatsapp_off_at, suspended_at)",
     )
     .eq("status", "confirmed")
     .neq("source", "test")
@@ -111,8 +113,17 @@ export async function sendDueReminders(db: SupabaseClient, now = new Date()): Pr
       run.sent++;
     } catch (err) {
       console.error("Reminder failed", b.id, err);
-      await mark("failed");
       run.failed++;
+      // Meta is busy or down: leave it, and the next run tries again.
+      if (isTemporary(err)) continue;
+      await mark("failed");
+      await noteSendFailure(db, b.business_id, err);
+      await alertOwner(db, biz as unknown as Business, {
+        title: "A reminder didn't go",
+        body: `WhatsApp wouldn't send ${b.customers?.name || "a customer"} the reminder for their ${b.services?.name ?? "booking"}. Give them a quick call or text.`,
+        url: "/app/diary",
+        tag: `reminder-${b.id}`,
+      }).catch((e) => console.error("Reminder alert failed", e));
     }
   }
   return run;

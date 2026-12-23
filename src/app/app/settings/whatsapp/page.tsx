@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
 import { Notice } from "@/components/ui";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { fmtDayTime } from "@/lib/format";
 import type { WhatsAppAccount } from "@/lib/types";
 import { connectManually } from "../actions";
@@ -13,7 +13,7 @@ import { cardUrl, logoUrl } from "@/lib/whatsapp/branding";
 export const metadata: Metadata = { title: "WhatsApp" };
 
 export default async function WhatsAppSettings() {
-  const { supabase, business } = await requireBusiness();
+  const { supabase, business } = await requireOwner();
   const { data: account } = await supabase.from("whatsapp_accounts").select("*").eq("business_id", business.id).maybeSingle<WhatsAppAccount>();
   const appId = process.env.NEXT_PUBLIC_META_APP_ID;
   const configId = process.env.NEXT_PUBLIC_META_ES_CONFIG_ID;
@@ -41,9 +41,12 @@ export default async function WhatsAppSettings() {
           {account.status !== "connected" && (
             <div className="mt-4"><Notice tone="error">{account.last_error ?? "There's a problem with this connection. Reconnect below."}</Notice></div>
           )}
-          <div className="mt-4">
+          {account.status !== "connected" && appId && configId && (
+            <div className="mt-4"><EmbeddedSignup appId={appId} configId={configId} graphVersion={graphVersion} /></div>
+          )}
+          {account.status === "connected" && <div className="mt-4">
             <Notice tone="success">{business.agent_name || "Jo"} is answering this number. Message it from another phone to see it work.</Notice>
-          </div>
+          </div>}
           <p className="mt-4 text-sm">
             <span className="font-semibold">Reminder message: </span>
             {account.reminder_template_status === "APPROVED"

@@ -5,6 +5,7 @@ import type { Channel, Conversation, Customer } from "@/lib/types";
 import { GraphError, sendInteractive, sendText } from "@/lib/whatsapp/api";
 import { interactivePayload, splitButtons } from "@/lib/whatsapp/buttons";
 import { whatsappSwitchedOff } from "@/lib/plans";
+import { noteSendFailure } from "@/lib/whatsapp/health";
 
 export type InboundInput = {
   businessId: string;
@@ -54,8 +55,13 @@ export async function recordInbound(db: SupabaseClient, input: InboundInput) {
       })
       .select("*")
       .single<Customer>();
-    if (error) throw new Error(`Customer insert failed: ${error.message}`);
-    customer = data;
+    if (error?.code === "23505" && input.phone) {
+      // Two first messages arrived together and the other one just saved this customer.
+      const { data: theirs } = await db.from("customers").select("*").eq("business_id", input.businessId).eq("phone", input.phone).maybeSingle<Customer>();
+      customer = theirs;
+    } else if (error) throw new Error(`Customer insert failed: ${error.message}`);
+    else customer = data;
+    if (!customer) throw new Error("Customer not found after saving");
   }
 
   const now = new Date().toISOString();
@@ -161,6 +167,7 @@ export async function deliver(
       return { ok: true };
     } catch (err) {
       const message = err instanceof GraphError ? err.message : "Sending failed";
+      await noteSendFailure(db, conversation.business_id, err);
       await recordOutbound(db, conversation, "system", `Not delivered: ${message}`, { meta: { failed_body: body } });
       return { ok: false, error: message };
     }
@@ -170,11 +177,14 @@ export async function deliver(
   return { ok: true };
 }
 
-/** Let BoshUp! answer the latest customer message, and deliver the reply. */
+/** Let BoshUp! answer the latest customer message, and deliver the reply. Throws if there was a reply and it couldn't be sent. */
 export async function respond(db: SupabaseClient, conversationId: string, options: Omit<Parameters<typeof runAgent>[1], "conversationId"> = {}) {
   const result = await runAgent(db, { conversationId, ...options });
   if (!result.reply) return result;
   const { data: conversation } = await db.from("conversations").select("*").eq("id", conversationId).single<Conversation>();
-  if (conversation) await deliver(db, conversation, "agent", result.reply);
+  if (conversation) {
+    const sent = await deliver(db, conversation, "agent", result.reply);
+    if (!sent.ok) throw new Error(`Reply not delivered: ${sent.error}`);
+  }
   return result;
 }

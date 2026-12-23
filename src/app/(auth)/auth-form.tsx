@@ -10,7 +10,7 @@ type Action = (prev: AuthState, data: FormData) => Promise<AuthState>;
  * The email and password form. After a sign-up that needs the email
  * confirmed, the fields go away and only the "check your email" step shows.
  */
-export function AuthForm(props: { mode: Mode; action: Action; next?: string }) {
+export function AuthForm(props: { mode: Mode; action: Action; next?: string; notice?: string }) {
   // Changing the key starts a fresh form, e.g. after "Use a different email".
   const [attempt, setAttempt] = useState(0);
   return <AuthFormInner key={attempt} {...props} onRestart={() => setAttempt((n) => n + 1)} />;
@@ -20,11 +20,13 @@ function AuthFormInner({
   mode,
   action,
   next,
+  notice,
   onRestart,
 }: {
   mode: Mode;
   action: Action;
   next?: string;
+  notice?: string;
   onRestart: () => void;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
@@ -56,6 +58,7 @@ function AuthFormInner({
           {isSignup ? "Free for 7 days. No card needed." : "Log in to see what BoshUp! has booked."}
         </p>
       </div>
+      {notice && !state.error && <p className="rounded-xl bg-sun-50 px-3 py-2 text-sm text-amber-900" role="status">{notice}</p>}
       {next && <input type="hidden" name="next" value={next} />}
       <div>
         <label className="label" htmlFor="email">{isSignup ? "Email" : "Email or mobile"}</label>

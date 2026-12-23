@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DateTime } from "luxon";
 import { Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { requireBusiness } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { access, isPaidPlan, planName } from "@/lib/plans";
 import { openBillingPortal } from "../../billing-actions";
 import { PlanPicker, PlanSmallPrint } from "../../plan-picker";
@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function BillingPage({ searchParams }: PageProps<"/app/settings/billing">) {
-  const { business } = await requireBusiness();
+  const { business } = await requireOwner();
   const { joined, error } = await searchParams;
   // Back from Stripe Checkout (/api/stripe/return already applied the plan).
   const justJoined = joined === "1" && business.plan !== "trial";

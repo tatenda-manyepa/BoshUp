@@ -2,6 +2,7 @@
 import { DEFAULT_AVATAR } from "@/lib/avatars";
 import { AssistantStep } from "./assistant-step";
 import { useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { formatPence, getTemplate, type BusinessTemplate } from "@/lib/templates";
 import type { Trade } from "@/lib/trades";
 import { BusinessChecks, type ChecksState } from "./business-checks";
@@ -32,6 +33,8 @@ const CUSTOM_KINDS = [
 ];
 
 const MAX_QUESTIONS = 10;
+/** Their answers stay on screen, so they can just press the button again. */
+const NO_SIGNAL = "That didn't go through. Check your signal and try again: nothing you've typed is lost.";
 
 type Where = "any" | "customer" | "business";
 const WHERES: { id: Where; label: string }[] = [
@@ -194,7 +197,7 @@ export function Wizard({
     if (step !== 1) return setStep((s) => s + 1);
     // Check the postcode is real before moving on.
     startTransition(async () => {
-      const r = await checkPostcode(postcode);
+      const r = await checkPostcode(postcode).catch(() => ({ ok: false as const, error: NO_SIGNAL }));
       if (!r.ok) return setError(r.error);
       setPostcode(r.postcode);
       setStep((s) => s + 1);
@@ -233,6 +236,9 @@ export function Wizard({
             trade: s.trade,
           })),
         hours: days.filter((d) => d.on).map(({ weekday, start, end }) => ({ weekday, start, end })),
+      }).catch((err) => {
+        unstable_rethrow(err); // going on to the app
+        return { error: NO_SIGNAL };
       });
       if (result?.error) setError(result.error);
     });
