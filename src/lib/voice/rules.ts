@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { access, hasPro, isSuspended, type BillingFields } from "@/lib/plans";
-import type { Plan } from "@/lib/types";
+import type { Business, Plan } from "@/lib/types";
 
 /**
  * The rules for calls: who gets the assistant, how many minutes, and what
@@ -111,6 +111,22 @@ export const isUkMobile = (n: string | null | undefined): n is string => /^\+447
 export function ukDisplay(n: string): string {
   const local = n.startsWith("+44") ? `0${n.slice(3)}` : n;
   return /^0\d{10}$/.test(local) ? `${local.slice(0, 5)} ${local.slice(5)}` : local;
+}
+
+/** The number everyone can ring to try their assistant, tidied up from Netlify's setting. Null when it isn't set up. */
+export function tryNumber(raw = process.env.TWILIO_TRY_NUMBER): string | null {
+  const n = (raw ?? "").replace(/[^\d+]/g, "").replace(/^0/, "+44").replace(/^44/, "+44");
+  return /^\+44\d{9,10}$/.test(n) ? n : null;
+}
+
+/** The ways an owner's mobile may be saved, for finding them by the number they ring from. */
+export const savedAs = (caller: string): string[] => [caller, caller.slice(1), ...(caller.startsWith("+44") ? [`0${caller.slice(3)}`] : [])];
+
+type Owned = Pick<Business, "id" | "created_at" | "owner_mobile_verified_at">;
+/** Whose assistant answers a try-it call: a mobile confirmed by text beats one just typed in, then the newest business. */
+export function ownerOf<T extends Owned>(found: T[]): T | null {
+  const newest = (a: T, b: T) => b.created_at.localeCompare(a.created_at);
+  return found.filter((b) => b.owner_mobile_verified_at).sort(newest)[0] ?? [...found].sort(newest)[0] ?? null;
 }
 
 /** The codes that divert calls the owner can't take. The standard GSM ones, dialled like a phone number. */
