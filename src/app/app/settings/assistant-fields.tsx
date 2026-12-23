@@ -18,7 +18,7 @@ export function AssistantFields({ name: savedName, avatar: savedAvatar }: { name
   return (
     <div className="grid gap-3 sm:col-span-2">
       <div className="flex items-start gap-4">
-        <AssistantAvatar avatar={avatar} name={name} className="h-16 w-16 text-2xl" />
+        <AssistantAvatar avatar={avatar} name={name} className="h-16 w-16 text-2xl" alive />
         <label className="flex-1 text-sm">
           Your assistant&apos;s name, or choose your own
           <input name="agent_name" value={name} onChange={(e) => setName(e.target.value)} className="input mt-1" maxLength={20} required />

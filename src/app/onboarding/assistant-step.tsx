@@ -38,7 +38,7 @@ export function AssistantStep({
       <div className="mt-5 overflow-hidden rounded-[22px] bg-brand-700 p-5 text-white shadow-[0_30px_60px_-30px_rgba(6,15,31,0.7)]">
         <div className="flex items-center gap-4">
           <span key={avatar} className="relative animate-pop">
-            <AssistantAvatar avatar={avatar} name={shown} className="h-20 w-20 text-3xl ring-4 ring-sun-500" />
+            <AssistantAvatar avatar={avatar} name={shown} className="h-20 w-20 text-3xl ring-4 ring-sun-500" alive />
             <span className="absolute bottom-1 right-1 h-4 w-4 rounded-full border-2 border-brand-700 bg-green-500" aria-hidden="true" />
           </span>
           <div className="min-w-0">

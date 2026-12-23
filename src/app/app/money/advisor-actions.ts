@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
 import { loadInsights, writeNote, type AdvisorNote } from "@/lib/advisors/run";
-import { ADVISORS, type Advisor } from "@/lib/advisors/insights";
+import { ADVISORS, MAX_NOTE, type Advisor } from "@/lib/advisors/insights";
 import { chaseUnpaid } from "@/lib/job-payments";
 import { hasAdvisors } from "@/lib/plans";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,7 +16,7 @@ export async function refreshNote(advisor: string): Promise<{ ok: true; note: Ad
   const db = createAdminClient();
   const insights = await loadInsights(db, business);
   const last = insights.notes[advisor];
-  if (last && Date.now() - Date.parse(last.created_at) < 3_600_000) return { ok: true, note: last };
+  if (last && last.body.length <= MAX_NOTE && Date.now() - Date.parse(last.created_at) < 3_600_000) return { ok: true, note: last };
   const note = await writeNote(db, business, advisor, insights);
   revalidatePath("/app/money");
   return { ok: true, note };

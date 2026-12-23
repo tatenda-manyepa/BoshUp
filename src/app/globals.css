@@ -28,6 +28,10 @@
   --animate-rise: rise 0.6s var(--ease-smooth) both;
   --animate-pop: pop 0.45s var(--ease-smooth) both;
   --animate-blink: blink 1.4s ease-in-out infinite;
+  /* The assistant's face: slow breathing with a small tilt of the head. */
+  --animate-alive: alive 9s ease-in-out infinite;
+  --animate-grow: grow 0.9s var(--ease-smooth) both;
+  --animate-greet: greet 1.1s var(--ease-smooth) both;
 
   @keyframes rise {
     from { opacity: 0; transform: translateY(10px); }
@@ -36,6 +40,23 @@
   @keyframes pop {
     from { opacity: 0; transform: translateY(6px) scale(0.97); }
     to { opacity: 1; transform: none; }
+  }
+  @keyframes grow {
+    from { transform: scaleY(0); }
+    to { transform: none; }
+  }
+  @keyframes alive {
+    0%, 100% { transform: scale(1.06) rotate(0deg); }
+    18% { transform: scale(1.09) translateY(-1%) rotate(-1.6deg); }
+    36% { transform: scale(1.06) rotate(-0.6deg); }
+    58% { transform: scale(1.1) translate(1%, -1.2%) rotate(1.8deg); }
+    78% { transform: scale(1.07) rotate(0.8deg); }
+  }
+  @keyframes greet {
+    0% { transform: scale(1.02) rotate(0deg); }
+    30% { transform: scale(1.14) translateY(-2%) rotate(-5deg); }
+    60% { transform: scale(1.1) rotate(3deg); }
+    100% { transform: scale(1.06) rotate(0deg); }
   }
   @keyframes blink {
     0%, 100% { opacity: 0.25; }

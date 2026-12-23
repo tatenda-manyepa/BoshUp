@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advisorFacts, advisorStats, computeFigures, offLimits, plainNote, suggestions, unsupportedNumbers, type AdvisorBooking, type InsightInput } from "./insights";
+import { advisorFacts, advisorStats, computeFigures, offLimits, opening, plainNote, suggestions, unsupportedNumbers, type AdvisorBooking, type InsightInput } from "./insights";
 
 const NOW = new Date("2027-01-11T08:00:00Z"); // Monday
 const DAY = 86_400_000;
@@ -183,6 +183,21 @@ describe("advisor note checks", () => {
   it("has a plain note when there's no AI note", () => {
     expect(plainNote("penny", f, [])).toContain("Nothing needs your attention");
     expect(plainNote("gaffer", f, [])).toMatch(/quiet working days|busy/);
+  });
+});
+
+describe("what they say first", () => {
+  it("Penny opens with money owed, by first name", () => {
+    const f = computeFigures(input([job({ payment_status: "requested", amount_due_pence: 8000, payment_requested_at: ago(1) })]));
+    expect(opening("penny", f, "Kinte Kunta")).toBe("You've got £80 still to come in, Kinte.");
+    expect(opening("penny", computeFigures(input([])), null)).toBe("Your books are ready. Let's get that first job on them.");
+  });
+  it("Frank opens with the quiet days, and the picture agrees", () => {
+    const f = computeFigures(input([]));
+    expect(opening("gaffer", f, "Sam")).toBe(`${f.quietDays.length} quiet days coming up, Sam. Let's fill them.`);
+    expect(f.days).toHaveLength(14);
+    expect(f.days.filter((d) => d.state === "quiet")).toHaveLength(f.quietDays.length);
+    expect(opening("gaffer", computeFigures(input([], { hours: [] })), null)).toContain("Set your working hours");
   });
 });
 
