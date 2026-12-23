@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FakeDb } from "@/test/fake-db";
 
@@ -260,6 +260,67 @@ describe("a call nobody can answer", () => {
     biz().plan = "cancelled";
     expect(await ring()).toContain("can't take your call".replace("'", "&#39;"));
     expect(fake.table("voice_calls")).toHaveLength(0);
+  });
+});
+
+describe("the shared number for trying it out", () => {
+  const TRY = "+441332999999";
+  const OWNER = "+447700900001";
+  const tryIt = (from: string, sid = "CA1") => answerCall(db, { CallSid: sid, From: from, To: TRY }, NOW);
+  beforeEach(() => {
+    process.env.TWILIO_TRY_NUMBER = "01332 999999";
+    fake.table("phone_lines").length = 0;
+  });
+  afterEach(() => void delete process.env.TWILIO_TRY_NUMBER);
+
+  it("puts the owner's own assistant on, before they have a number", async () => {
+    expect(await tryIt(OWNER)).toContain("sip:call_1@sip.retellai.com");
+    expect(registered[0].agent_override.retell_llm.begin_message).toContain("Dave's Plumbing");
+    await end();
+    expect(call()).toMatchObject({ business_id: "b", is_test: true, seconds: 90 });
+    expect(texts).toHaveLength(0);
+  });
+
+  it("finds a mobile that was saved starting 07", async () => {
+    biz().owner_mobile = "07700900001";
+    expect(await tryIt(OWNER)).toContain("sip:");
+    expect(call().is_test).toBe(true);
+  });
+
+  it("tells anyone else how to use it, without naming a business or saving the call", async () => {
+    for (const from of [SAM, "+266696687", "+441332555666"]) {
+      const xml = await tryIt(from);
+      expect(xml).toContain("ring from the mobile number saved");
+      expect(xml).not.toContain("Dave");
+    }
+    expect(registered).toHaveLength(0);
+    expect(fake.table("voice_calls")).toHaveLength(0);
+  });
+
+  it("goes to the business that confirmed the mobile, not one that only typed it in", async () => {
+    fake.table("businesses")[0].owner_mobile_verified_at = "2026-12-01T00:00:00Z";
+    fake.table("businesses").push({ ...biz(), id: "other", name: "Copycat", owner_mobile_verified_at: null, created_at: "2027-01-05T00:00:00Z" });
+    await tryIt(OWNER);
+    expect(call().business_id).toBe("b");
+  });
+
+  it("on Starter, plays the missed-call message and texts nobody", async () => {
+    biz().plan = "starter";
+    expect(await tryIt(OWNER)).toContain("where your customers hear");
+    expect(texts).toHaveLength(0);
+  });
+
+  it("doesn't mark a real number as working", async () => {
+    fake.table("phone_lines").push({ business_id: "b", number: LINE, twilio_sid: "PN1", ai_on: true, voice_id: "tom", first_call_at: null });
+    await tryIt(OWNER);
+    expect(fake.table("phone_lines")[0].first_call_at).toBeNull();
+    expect(registered[0].agent_override.agent.voice_id).toBe("tom");
+  });
+
+  it("is off until it's set, and ignores a setting that isn't a UK number", async () => {
+    expect(["", "hello", "+14155550100", "+44 1332 999999", "441332999999"].map((n) => rules.tryNumber(n))).toEqual([null, null, null, TRY, TRY]);
+    delete process.env.TWILIO_TRY_NUMBER;
+    expect(await tryIt(OWNER)).toContain("in use");
   });
 });
 

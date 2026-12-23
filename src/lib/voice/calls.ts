@@ -18,7 +18,7 @@ import type { Business, Conversation, Customer } from "@/lib/types";
 import { businessWhatsApp, sendJobTemplate, type JobTemplate } from "@/lib/whatsapp/handoff-template";
 import { ensureAgent, getCall, listVoices, registerCall, retellConfigured, voiceFor, type RetellCall } from "./retell";
 import { buildVoicePrompt, greeting } from "./prompt";
-import { callerNumber, handling, isUkMobile, KEEP_NUMBER_DAYS, MAX_TEXT_BACKS_A_DAY, minutesAlert, minutesLeft, monthStart, nextReset, secondsUsed, TEXT_BACK_QUIET_MS, ukDisplay, type CallAction, type PhoneLine, type VoiceCall } from "./rules";
+import { callerNumber, handling, isUkMobile, KEEP_NUMBER_DAYS, MAX_TEXT_BACKS_A_DAY, minutesAlert, minutesLeft, monthStart, nextReset, ownerOf, savedAs, secondsUsed, TEXT_BACK_QUIET_MS, tryNumber, ukDisplay, type CallAction, type PhoneLine, type VoiceCall } from "./rules";
 import { retellTools, runVoiceTool } from "./tools";
 import { dialAssistant, releaseNumber, sayAndHangUp } from "./twilio";
 
@@ -34,8 +34,11 @@ export async function lineUsage(db: SupabaseClient, business: Business, now = ne
 
 /** Twilio has a call for one of our numbers. Returns what it should do, as TwiML. */
 export async function answerCall(db: SupabaseClient, p: Record<string, string>, now = new Date()): Promise<string> {
-  const { data: line } = await db.from("phone_lines").select("*").eq("number", p.To ?? "").maybeSingle<PhoneLine>();
-  if (!line) return sayAndHangUp("Sorry, this number isn't in use.");
+  const trying = Boolean(p.To) && p.To === tryNumber();
+  const line = trying ? await tryLine(db, callerNumber(p.From)) : (await db.from("phone_lines").select("*").eq("number", p.To ?? "").maybeSingle<PhoneLine>()).data;
+  if (!line) {
+    return sayAndHangUp(trying ? "Hi, this is BoshUp. To hear your own assistant, please ring from the mobile number saved in your BoshUp settings, with your number showing. Goodbye." : "Sorry, this number isn't in use.");
+  }
   // Twilio can ask twice about the same call.
   const { data: seen } = await db.from("voice_calls").select("*").eq("twilio_call_sid", p.CallSid).maybeSingle<VoiceCall>();
   if (seen) return seen.retell_call_id && seen.mode === "ai" ? dialAssistant(seen.retell_call_id) : sayAndHangUp("Thanks for calling. Goodbye.");
@@ -45,7 +48,7 @@ export async function answerCall(db: SupabaseClient, p: Record<string, string>, 
   const used = await lineUsage(db, b, now);
   const how = handling(b, line, used, now);
   if (how === "off") return sayAndHangUp(`Sorry, ${b.name} can't take your call right now. Please try again later.`);
-  if (!line.first_call_at) await db.from("phone_lines").update({ first_call_at: now.toISOString() }).eq("business_id", b.id);
+  if (!trying && !line.first_call_at) await db.from("phone_lines").update({ first_call_at: now.toISOString() }).eq("business_id", b.id);
 
   const caller = callerNumber(p.From);
   const isTest = Boolean(caller && b.owner_mobile && caller.replace(/\D/g, "") === b.owner_mobile.replace(/\D/g, "").replace(/^0/, "44"));
@@ -70,7 +73,7 @@ export async function answerCall(db: SupabaseClient, p: Record<string, string>, 
         keywords: [b.name, b.owner_name, b.agent_name, ...ctx.services.map((s) => s.name)].filter((w): w is string => Boolean(w)).slice(0, 40),
         timezone: b.timezone,
         from: caller,
-        to: line.number,
+        to: p.To,
       });
       const { error } = await db.from("voice_calls").insert({ ...row, mode: "ai", retell_call_id: callId, conversation_id: conversation.id, customer_id: customer.id });
       if (error) throw new Error(`Saving the call failed: ${(error as { message: string }).message}`);
@@ -84,6 +87,22 @@ export async function answerCall(db: SupabaseClient, p: Record<string, string>, 
   const { error } = await db.from("voice_calls").insert({ ...row, mode: "text_back", status: "done", ended_at: now.toISOString() });
   if (error) console.error("Missed call not saved", p.CallSid, error);
   return textBack(db, b, p.CallSid, caller, isTest, now);
+}
+
+type AnsweringLine = Pick<PhoneLine, "business_id" | "ai_on" | "voice_id" | "first_call_at">;
+
+/**
+ * Someone rang the shared try-it number. The mobile they ring from says whose
+ * assistant to put on, so owners can hear it before they have a number.
+ */
+async function tryLine(db: SupabaseClient, caller: string | null): Promise<AnsweringLine | null> {
+  if (!isUkMobile(caller)) return null;
+  const { data, error } = await db.from("businesses").select("id, created_at, owner_mobile_verified_at").in("owner_mobile", savedAs(caller)).limit(20);
+  if (error) throw new Error(`Finding who rang failed: ${(error as { message: string }).message}`);
+  const owner = ownerOf((data ?? []) as Pick<Business, "id" | "created_at" | "owner_mobile_verified_at">[]);
+  if (!owner) return null;
+  const { data: own } = await db.from("phone_lines").select("business_id, ai_on, voice_id, first_call_at").eq("business_id", owner.id).maybeSingle<AnsweringLine>();
+  return own ?? { business_id: owner.id, ai_on: true, voice_id: null, first_call_at: null };
 }
 
 /** The joined call ended, or never connected. If the assistant didn't pick up, message the caller instead. */

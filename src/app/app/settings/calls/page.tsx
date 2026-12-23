@@ -8,7 +8,7 @@ import { hasPro } from "@/lib/plans";
 import { smsConfigured } from "@/lib/sms";
 import { lineUsage } from "@/lib/voice/calls";
 import { listVoices, retellConfigured } from "@/lib/voice/retell";
-import { CALL_MINUTES, divertCodes, handling, minutesLeft, nextReset, ukDisplay, type PhoneLine, type VoiceCall } from "@/lib/voice/rules";
+import { CALL_MINUTES, divertCodes, handling, minutesLeft, nextReset, tryNumber, ukDisplay, type PhoneLine, type VoiceCall } from "@/lib/voice/rules";
 import { phoneConfigured } from "@/lib/voice/twilio";
 import { giveUpNumber, saveCalls } from "./actions";
 import { DialCode, GetNumber, VoicePicker } from "./parts";
@@ -29,6 +29,34 @@ function outcome(c: CallRow): string {
   return "Didn't book";
 }
 
+function RecentCalls({ calls, timezone, className }: { calls: CallRow[]; timezone: string; className: string }) {
+  return (
+    <section className={`card ${className}`}>
+      <h2 className="h2">Recent calls</h2>
+      {calls.length ? (
+        <ul className="mt-3 divide-y divide-line">
+          {calls.map((c) => (
+            <li key={c.id} className="flex items-start justify-between gap-4 py-3 text-sm">
+              <span className="min-w-0 flex-1">
+                {c.conversation_id && !c.is_test ? (
+                  <Link className="link font-semibold" href={`/app/inbox/${c.conversation_id}`}>{c.customers?.name || (c.caller ? ukDisplay(c.caller) : "Withheld number")}</Link>
+                ) : (
+                  <span className="font-semibold">{c.is_test ? "You, testing" : c.caller ? ukDisplay(c.caller) : "Withheld number"}</span>
+                )}
+                <span className="block">{outcome(c)}</span>
+                {c.summary && <span className="mt-0.5 block text-muted">{c.summary}</span>}
+              </span>
+              <span className="shrink-0 text-right text-xs text-muted">{fmtDayTime(c.started_at, timezone)}{c.mode === "ai" && c.status === "done" ? <><br />{length(c.seconds)}</> : null}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-muted">Calls show here once your divert is on.</p>
+      )}
+    </section>
+  );
+}
+
 export default async function CallsPage() {
   const { supabase, business } = await requireOwner();
   const [{ data: line }, { data: calls }, { data: wa }] = await Promise.all([
@@ -40,7 +68,28 @@ export default async function CallsPage() {
   const pro = hasPro(business);
 
   if (!line) {
+    const number = tryNumber();
+    const canTry = Boolean(number) && (!pro || retellConfigured());
+    const left = canTry && pro ? minutesLeft(business.plan, await lineUsage(supabase, business)) : 0;
     return (
+      <>
+      {number && canTry && (
+        <section className="card mb-6">
+          <h2 className="h2">{pro ? `Hear ${an} answer your phone` : "Hear what your callers hear"}</h2>
+          {business.owner_mobile ? (
+            <>
+              <p className="mt-1 text-sm text-muted">
+                {pro ? `Ring this number and pretend to be a customer. ${an} answers as ${business.name}, with your services and your diary.` : "Ring this number to hear the message people get when you can't pick up."}
+              </p>
+              <a href={`tel:${number}`} className="btn-primary mt-4 inline-flex">Ring {ukDisplay(number)}</a>
+              <p className="hint mt-3">Ring from your mobile ending {business.owner_mobile.slice(-3)}, with your number showing. That&apos;s how we know it&apos;s you. <Link className="link" href="/app/settings">Change your mobile</Link></p>
+              {pro && <p className="hint">Anything you book is marked Test. It uses your call minutes: {left} left{business.plan === "trial" ? " in your free trial" : " this month"}.</p>}
+            </>
+          ) : (
+            <p className="mt-1 text-sm text-muted">Add your mobile first, so we know it&apos;s you when you ring. <Link className="link" href="/app/settings">Add your mobile</Link></p>
+          )}
+        </section>
+      )}
       <section className="card">
         <h2 className="h2">Never lose a missed call</h2>
         <p className="mt-1 text-sm text-muted">
@@ -54,8 +103,10 @@ export default async function CallsPage() {
           {pro && <li>When the minutes run out, callers get a message back instead.</li>}
         </ul>
         {!pro && <p className="mt-4 text-sm text-muted">Want {an} to answer and book for you? <Link className="link" href="/app/settings/billing">See Pro</Link></p>}
-        {phoneConfigured() ? <GetNumber /> : <div className="mt-4"><Notice>Call answering opens soon. You&apos;ll be able to switch it on here.</Notice></div>}
+        {phoneConfigured() ? <GetNumber /> : <div className="mt-4"><Notice>{canTry ? "Sending your missed calls here opens soon." : "Call answering opens soon."} You&apos;ll be able to switch it on here.</Notice></div>}
       </section>
+      {Boolean(calls?.length) && <RecentCalls calls={calls!} timezone={business.timezone} className="mt-6" />}
+      </>
     );
   }
 
@@ -140,29 +191,7 @@ export default async function CallsPage() {
         )}
       </section>
 
-      <section className="card mb-6">
-        <h2 className="h2">Recent calls</h2>
-        {calls?.length ? (
-          <ul className="mt-3 divide-y divide-line">
-            {calls.map((c) => (
-              <li key={c.id} className="flex items-start justify-between gap-4 py-3 text-sm">
-                <span className="min-w-0 flex-1">
-                  {c.conversation_id && !c.is_test ? (
-                    <Link className="link font-semibold" href={`/app/inbox/${c.conversation_id}`}>{c.customers?.name || (c.caller ? ukDisplay(c.caller) : "Withheld number")}</Link>
-                  ) : (
-                    <span className="font-semibold">{c.is_test ? "You, testing" : c.caller ? ukDisplay(c.caller) : "Withheld number"}</span>
-                  )}
-                  <span className="block">{outcome(c)}</span>
-                  {c.summary && <span className="mt-0.5 block text-muted">{c.summary}</span>}
-                </span>
-                <span className="shrink-0 text-right text-xs text-muted">{fmtDayTime(c.started_at, business.timezone)}{c.mode === "ai" && c.status === "done" ? <><br />{length(c.seconds)}</> : null}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-muted">Calls show here once your divert is on.</p>
-        )}
-      </section>
+      <RecentCalls calls={calls ?? []} timezone={business.timezone} className="mb-6" />
 
       <details className="card text-sm">
         <summary className="cursor-pointer font-semibold">Give up my BoshUp! number</summary>
