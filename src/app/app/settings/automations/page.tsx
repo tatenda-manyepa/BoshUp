@@ -38,13 +38,16 @@ function Card({
           ) : (
             <span className="chip bg-sun-50 text-amber-900 ring-1 ring-sun-500/50">Ready, starts soon</span>
           )}
-          {plans && <span className="chip bg-brand-50 text-brand-700">{plans}</span>}
         </div>
-        <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" name={name} defaultChecked={on} className="peer sr-only" />
-          <span className="relative h-6 w-11 rounded-full bg-gray-200 transition duration-300 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition after:duration-300 peer-checked:bg-sun-500 peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-sun-500/30" aria-hidden="true" />
-          <span className="sr-only">{title} on</span>
-        </label>
+        {/* The plan sits beside the switch, or under it on phones, so the labels line up down the page. */}
+        <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row-reverse sm:items-center sm:gap-3">
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" name={name} defaultChecked={on} className="peer sr-only" />
+            <span className="relative h-6 w-11 rounded-full bg-gray-200 transition duration-300 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition after:duration-300 peer-checked:bg-sun-500 peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-sun-500/30" aria-hidden="true" />
+            <span className="sr-only">{title} on</span>
+          </label>
+          {plans && <span className="chip whitespace-nowrap bg-brand-50 text-brand-700">{plans}</span>}
+        </div>
       </div>
       {children}
     </section>
@@ -66,12 +69,12 @@ export default async function AutomationsPage() {
       </p>
       {trial && (
         <p className="rounded-2xl border border-sun-500/50 bg-sun-50 px-4 py-3 text-sm text-ink">
-          Your free trial includes everything here until {fmtDay(trial.endsAt.toISOString(), business.timezone)}. After that, each label shows the plans that keep it.{" "}
+          Your free trial includes everything here until {fmtDay(trial.endsAt.toISOString(), business.timezone)}. After that, you keep the ones in your plan, shown by each switch.{" "}
           <Link className="link" href="/app/settings/billing">Compare plans</Link>
         </p>
       )}
       <ActionForm key={JSON.stringify(a)} action={saveAutomations} className="space-y-4">
-        <Card i={0} name="reminders_enabled" title="Reminders the day before" status="live" plans={trial ? "All plans" : null} on={a.reminders.on}>
+        <Card i={0} name="reminders_enabled" title="Reminders the day before" status="live" plans={trial ? "Starter and up" : null} on={a.reminders.on}>
           <p className="text-sm text-muted">Customers get a WhatsApp reminder the day before, and can reply to move it.</p>
           <label className="block text-sm">
             Extra note (added when WhatsApp allows)
@@ -80,7 +83,7 @@ export default async function AutomationsPage() {
         </Card>
 
         {pro && (<>
-        <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="live" plans={trial ? "Pro and Growth" : null} on={a.checklist.on}>
+        <Card i={1} name="checklist_enabled" title="Pre-job checklist" status="live" plans={trial ? "Pro and up" : null} on={a.checklist.on}>
           <p className="text-sm text-muted">Sent to you as an app alert the evening before (or the morning of) each job, with the jobs and this list, so nothing gets left in the van. Turn alerts on in Settings › Business.</p>
           <label className="block text-sm">
             One item per line
@@ -88,7 +91,7 @@ export default async function AutomationsPage() {
           </label>
         </Card>
 
-        <Card i={2} name="feedback_enabled" title="Customer feedback" status="live" plans={trial ? "Pro and Growth" : null} on={a.feedback.on}>
+        <Card i={2} name="feedback_enabled" title="Customer feedback" status="live" plans={trial ? "Pro and up" : null} on={a.feedback.on}>
           <p className="text-sm text-muted">Up to 3 quick questions after each job. Happy customers are asked for a Google review; anything less comes privately to you.</p>
           <label className="block text-sm">
             Your Google review link (optional)
@@ -101,7 +104,7 @@ export default async function AutomationsPage() {
           </label>
         </Card>
 
-        <Card i={3} name="aftercare_enabled" title="Aftercare message" status="live" plans={trial ? "Pro and Growth" : null} on={a.aftercare.on}>
+        <Card i={3} name="aftercare_enabled" title="Aftercare message" status="live" plans={trial ? "Pro and up" : null} on={a.aftercare.on}>
           <p className="text-sm text-muted">Advice for your customer an hour or so after the job, in your words, sent with the first feedback question.</p>
           <label className="block text-sm">
             Message
