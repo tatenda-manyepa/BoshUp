@@ -43,6 +43,13 @@ describe("advisor notes", () => {
     expect(fake.table("advisor_notes")[0].check_note).toContain("£2400");
   });
 
+  it("sends an essay back: the card only has room for what a person would say", async () => {
+    const fake = new FakeDb();
+    const c = scripted(["Steady going. ".repeat(20), "A steady start. Worth filling next week."]);
+    const note = await writeNote(fake as unknown as SupabaseClient, business, "gaffer", insights, c.create);
+    expect(note).toMatchObject({ by_ai: true, body: "A steady start. Worth filling next week." });
+  });
+
   it("never shows investment or loan advice", async () => {
     const fake = new FakeDb();
     const c = scripted(["Put your £80 into an ISA.", "Your jobs are worth £80 this month. Nice work."]);

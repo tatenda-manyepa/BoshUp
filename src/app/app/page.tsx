@@ -14,6 +14,8 @@ import { fmtDayTime, fmtRelative, fmtTime, handoverTitle } from "@/lib/format";
 import { ApproveButtons, DoneButtons, ResolveButton } from "./booking-actions";
 import { GetPaid } from "./get-paid";
 import { Directions } from "./directions";
+import { JobPhotos } from "./job-photos";
+import { loadJobPhotos } from "@/lib/job-photos";
 import { QuoteToApprove } from "./quotes/quote-card";
 import type { Quote } from "@/lib/quotes/rules";
 import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
@@ -93,6 +95,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
   const myName = isOwner ? business.owner_name : (people ?? []).find((p) => p.user_id === userId)?.display_name ?? null;
   // A team member's Today shows only the jobs passed to them.
   const todayJobs = (today.data ?? []).filter((b) => isOwner || b.assigned_to === userId);
+
+  const photos = await loadJobPhotos(business.id, [...(pending.data ?? []), ...todayJobs].map((b) => b.id));
 
   const { data: stripeAcct } = isOwner ? await supabase.from("stripe_connect_accounts").select("charges_enabled").eq("business_id", business.id).maybeSingle<{ charges_enabled: boolean }>() : { data: null };
   const stripeReady = Boolean(stripeAcct?.charges_enabled);
@@ -194,6 +198,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                     {b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}
                   </p>
                   {b.job_details && <p className="mt-1 text-sm">{b.job_details}</p>}
+                  <JobPhotos photos={photos[b.id]} customer={b.customers?.name} />
                 </div>
                 <ApproveButtons id={b.id} />
               </div>
@@ -214,6 +219,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
                     <div>
                       <p className="font-semibold">{b.services?.name ?? "Booking"}</p>
                       <p className="text-sm text-muted">{b.customers?.name ?? "Customer"}{b.postcode ? ` · ${b.postcode}` : ""}</p>
+                      <JobPhotos photos={photos[b.id]} customer={b.customers?.name} />
                       {isOwner && doerLabel({ assigned_to: b.assigned_to ?? null, sub_name: b.sub_name ?? null, handoff_status: b.handoff_status }, names) && (
                         <p className="mt-1 inline-flex chip bg-brand-50 text-brand-700">
                           {b.sub_name ? "Passed to " : "Doing it: "}

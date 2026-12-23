@@ -15,6 +15,8 @@ import { calendarToken, feedUrls } from "@/lib/calendar-feed";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GetPaid } from "../get-paid";
 import { isFixedPrice, suggestedAmount } from "@/lib/payment-rules";
+import { JobPhotos } from "../job-photos";
+import { loadJobPhotos } from "@/lib/job-photos";
 import { PassOn, TellCustomer } from "./pass-on";
 import { customerUpdateLink } from "@/lib/handoff-messages";
 
@@ -94,6 +96,8 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
     view === "all" ? true : view === "me" ? isMine(b) : view === "subs" ? Boolean(b.sub_name) : b.assigned_to === view || (view === business.owner_id && !b.assigned_to && !b.sub_name),
   );
 
+  const photos = await loadJobPhotos(business.id, bookings.map((b) => b.id));
+
   const days = Array.from({ length: 7 }, (_, i) => weekStart.plus({ days: i }));
   const keep = (extra: string) => `${showCancelled ? "&cancelled=1" : ""}${view !== (isOwner ? "all" : "me") ? `&who=${encodeURIComponent(view)}` : ""}${extra}`;
   const href = (d: DateTime) => `/app/diary?week=${d.toISODate()}${keep("")}`;
@@ -167,6 +171,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                             {b.customers?.name ?? "Customer"}{b.customers?.phone ? ` · ${b.customers.phone}` : ""}{b.postcode ? ` · ${b.postcode}` : ""}
                           </p>
                           {b.job_details && <p className="mt-1 text-sm">{b.job_details}</p>}
+                          <JobPhotos photos={photos[b.id]} customer={b.customers?.name} />
                           {b.deposit_status !== "none" && (
                             <p className={`mr-2 mt-1 inline-flex chip ${b.deposit_status === "paid" ? "bg-green-50 text-green-800" : b.deposit_status === "refunded" ? "bg-gray-100 text-gray-600" : "bg-amber-50 text-amber-900"}`}>
                               {b.deposit_status === "paid"

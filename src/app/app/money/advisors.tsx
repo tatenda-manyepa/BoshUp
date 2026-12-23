@@ -1,24 +1,28 @@
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { ADVISORS, type Advisor, type Suggestion } from "@/lib/advisors/insights";
+import { ADVISORS, MAX_NOTE, type Advisor, type Suggestion } from "@/lib/advisors/insights";
 import type { AdvisorNote } from "@/lib/advisors/run";
+import { LiveFace } from "@/components/live-face";
 import { askAdvisor, decideSuggestion, refreshNote } from "./advisor-actions";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
-/** Penny's or the Gaffer's card: their note, then suggestions with the evidence and Approve / Not now. */
+/** Penny's or the Gaffer's card: what they'd say first, one picture, then suggestions with the evidence and Approve / Not now. */
 export function AdvisorCard({
   advisor,
   note,
-  fallback,
+  opening,
+  picture,
   suggestions,
   stats,
   children,
 }: {
   advisor: Advisor;
   note: AdvisorNote | null;
-  fallback: string;
+  /** The first thing they say, always worked out from today's figures. */
+  opening: string;
+  picture: React.ReactNode;
   suggestions: Suggestion[];
   stats: { label: string; value: string; note: string }[];
   children?: React.ReactNode;
@@ -27,31 +31,46 @@ export function AdvisorCard({
   const [current, setCurrent] = useState(note);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Their own words, when there are some short enough to say out loud (notes from before this layout were essays).
+  const said = current?.by_ai && current.body.length <= MAX_NOTE ? current : null;
   return (
     <div id={advisor} className="card flex scroll-mt-24 flex-col gap-4">
-      <div className="flex items-center gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={a.photo} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-sun-500/70" />
-        <div className="min-w-0">
-          <p className="font-display text-lg font-bold leading-tight text-ink">{a.title}</p>
-          <p className="text-xs text-muted">{a.role}</p>
+      <div className="flex items-start gap-4">
+        <LiveFace photo={a.photo} video={a.video} className="h-20 w-20 sm:h-24 sm:w-24" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <p className="text-sm">
+              <span className="font-display text-base font-bold text-ink">{a.name}</span> <span className="text-muted">{a.title}</span>
+            </p>
+            <button
+              type="button"
+              className="text-xs text-muted underline-offset-2 transition duration-200 hover:text-ink hover:underline disabled:opacity-50"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  setError(null);
+                  const r = await refreshNote(advisor);
+                  if (r.ok) setCurrent(r.note);
+                  else setError(r.error);
+                })
+              }
+            >
+              {pending ? "Having a look…" : "↻ What do you think?"}
+            </button>
+          </div>
+          <div className="mt-1.5 animate-pop rounded-2xl rounded-tl-md bg-brand-700 px-4 py-3 text-white">
+            <p className="font-display text-lg font-bold leading-snug tracking-[-0.01em]">{opening}</p>
+            {said && (
+              <p key={said.created_at} className="mt-1.5 animate-rise text-sm leading-relaxed text-white/85">
+                {said.body} <span className="whitespace-nowrap text-xs text-white/55">{when(said.created_at)}</span>
+              </p>
+            )}
+          </div>
+          {error && <p className="mt-1 text-xs text-red-700">{error}</p>}
         </div>
-        <button
-          type="button"
-          className="ml-auto text-xs text-muted underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              setError(null);
-              const r = await refreshNote(advisor);
-              if (r.ok) setCurrent(r.note);
-              else setError(r.error);
-            })
-          }
-        >
-          {pending ? "Thinking…" : current ? "Refresh note" : "Write my note"}
-        </button>
       </div>
+
+      {picture}
 
       <dl className="grid grid-cols-3 gap-2">
         {stats.map((st) => (
@@ -63,26 +82,19 @@ export function AdvisorCard({
         ))}
       </dl>
 
-      <div className="rounded-2xl bg-canvas px-4 py-3 text-sm leading-relaxed text-ink">
-        <p>{current?.body ?? fallback}</p>
-        {error && <p className="mt-1 text-xs text-red-700">{error}</p>}
-        <p className="mt-2 text-[11px] text-muted">
-          {current?.by_ai ? `AI note from your own BoshUp! figures, checked against them · ${when(current.created_at)}. ` : "Worked out from your own BoshUp! figures. "}
-          General information, not financial or tax advice.
-        </p>
-      </div>
-
-      <AskBox advisor={advisor} />
-
       {suggestions.length > 0 ? (
-        <ul className="space-y-3">
-          {suggestions.map((s) => (
-            <SuggestionRow key={s.key} s={s} />
+        <div>
+          <p className="text-sm font-semibold text-ink">What I&apos;d do next</p>
+          <ul className="mt-2 space-y-3">
+            {suggestions.map((s) => (
+              <SuggestionRow key={s.key} s={s} />
           ))}
-        </ul>
+          </ul>
+        </div>
       ) : (
         <p className="text-sm text-muted">Nothing to suggest right now. {a.name} keeps an eye on it for you.</p>
       )}
+      <AskBox advisor={advisor} />
       {children}
     </div>
   );
@@ -167,7 +179,7 @@ function AskBox({ advisor }: { advisor: Advisor }) {
       {answer && (
         <div className="mt-2 rounded-2xl bg-canvas px-4 py-3 text-sm">
           <p className="text-xs font-medium text-muted">You asked: {answer.q}</p>
-          <p className="mt-1 text-ink">{answer.body}</p>
+          <p className="mt-1 animate-rise text-ink">{answer.body}</p>
         </div>
       )}
     </div>

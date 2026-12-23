@@ -21,9 +21,9 @@ export const VAT_THRESHOLD_PENCE = 9_000_000;
 
 export type Advisor = "penny" | "gaffer";
 /** As on the product site: The Books (Penny, an owl) and The Gaffer (Frank, a bulldog). */
-export const ADVISORS: Record<Advisor, { title: string; name: string; role: string; photo: string }> = {
-  penny: { title: "The Books", name: "Penny", role: "Penny, your money whizz", photo: "/advisors/penny.jpg" },
-  gaffer: { title: "The Gaffer", name: "Frank", role: "Frank, your growth guy", photo: "/advisors/gaffer.jpg" },
+export const ADVISORS: Record<Advisor, { title: string; name: string; role: string; photo: string; video: string }> = {
+  penny: { title: "The Books", name: "Penny", role: "Penny, your money whizz", photo: "/advisors/penny.jpg", video: "/advisors/penny.mp4" },
+  gaffer: { title: "The Gaffer", name: "Frank", role: "Frank, your growth guy", photo: "/advisors/gaffer.jpg", video: "/advisors/gaffer.mp4" },
 };
 
 export type AdvisorBooking = {
@@ -69,6 +69,8 @@ export type InsightInput = {
 export type ServiceRate = { name: string; jobs: number; avgPence: number; avgProfitPence: number | null; perHourPence: number; afterCosts: boolean };
 export type MonthFigures = { label: string; jobs: number; pence: number; paidInPence: number; profitPence: number | null };
 
+export type DiaryDay = { label: string; jobs: number; state: "booked" | "quiet" | "off" };
+
 export type Figures = {
   last30: { jobs: number; pence: number };
   prev30: { jobs: number; pence: number };
@@ -76,6 +78,8 @@ export type Figures = {
   rates: ServiceRate[];
   noShows: { name: string; noShows: number; jobs: number; ratePct: number; hasDeposit: boolean }[];
   quietDays: string[];
+  /** The next 14 days in the owner's own diary, for Frank's picture of the fortnight. */
+  days: DiaryDay[];
   dueAgain: { customers: number; names: string[]; service: string | null };
   chats: { started: number; booked: number; ratePct: number | null };
   repeat: { customers: number; returning: number; ratePct: number | null };
@@ -166,21 +170,27 @@ export function computeFigures(input: InsightInput): Figures {
   const today = DateTime.fromJSDate(now, { zone }).startOf("day");
   const openDays = new Set(input.hours.map((h) => h.weekday));
   const quietDays: string[] = [];
+  const days: DiaryDay[] = [];
   const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
   let openMinutes = 0;
   let bookedMinutes = 0;
   const ownLane = (b: AdvisorBooking) => (b.status === "pending" || b.status === "confirmed") && !b.assigned_to && !b.sub_name;
   for (let i = 1; i <= 14; i++) {
     const day = today.plus({ days: i });
-    if (!openDays.has(day.weekday)) continue;
     const start = day.toMillis();
     const end = day.plus({ days: 1 }).toMillis();
+    const jobs = bookings.filter((b) => ownLane(b) && Date.parse(b.starts_at) >= start && Date.parse(b.starts_at) < end);
+    const shown: DiaryDay = { label: day.toFormat("ccc d"), jobs: jobs.length, state: jobs.length ? "booked" : "off" };
+    days.push(shown);
+    if (!openDays.has(day.weekday)) continue;
     const overlaps = (a: string, b: string) => Date.parse(a) < end && Date.parse(b) > start;
     if (input.timeOff.some((o) => overlaps(o.starts_at, o.ends_at))) continue;
     openMinutes += input.hours.filter((h) => h.weekday === day.weekday).reduce((n, h) => n + Math.max(0, mins(h.end) - mins(h.start)), 0);
-    const jobs = bookings.filter((b) => ownLane(b) && Date.parse(b.starts_at) >= start && Date.parse(b.starts_at) < end);
     bookedMinutes += jobs.reduce((n, b) => n + (b.services?.duration_minutes ?? 60) + input.bufferMinutes, 0);
-    if (!jobs.length) quietDays.push(day.toFormat("ccc d LLL"));
+    if (!jobs.length) {
+      quietDays.push(day.toFormat("ccc d LLL"));
+      shown.state = "quiet";
+    }
   }
 
   // Customers due again: last job 11 to 13 months ago (yearly services), and nothing booked since.
@@ -249,6 +259,7 @@ export function computeFigures(input: InsightInput): Figures {
     rates,
     noShows,
     quietDays,
+    days,
     dueAgain: { customers: due.length, names: due.map((b) => b.customers?.name).filter((n): n is string => Boolean(n)).slice(0, 5), service: topDue },
     chats: { started, booked: Math.min(bookedByAssistant, started), ratePct: started ? pct(Math.min(bookedByAssistant, started), started) : null },
     repeat: { customers: jobsPerCustomer.size, returning, ratePct: jobsPerCustomer.size ? pct(returning, jobsPerCustomer.size) : null },
@@ -263,6 +274,7 @@ export function computeFigures(input: InsightInput): Figures {
 }
 
 const money = (pence: number) => `£${Math.round(pence / 100).toLocaleString("en-GB")}`;
+const count = (jobs: number) => `${jobs} job${jobs === 1 ? "" : "s"}`;
 const list = (items: string[]) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 /** Penny's and the Gaffer's suggestions: plain rules over the figures, each with its evidence. */
@@ -316,7 +328,7 @@ export function suggestions(f: Figures, input: Pick<InsightInput, "hasReviewLink
       key: "taxpot:setup",
       advisor: "penny",
       title: "Set up a tax pot",
-      why: "Putting a share of every payment aside means the tax bill is never a shock. Ask your accountant what share suits you, then set it below and Penny reminds you each month.",
+      why: "Putting a share of every payment aside means the tax bill is never a shock. Ask your accountant what share suits you, then set it below and I'll remind you each month.",
       action: { kind: "open", label: "Set my tax pot", href: "/app/money#penny-settings" },
     });
   } else if (f.taxPot.potPence && f.taxPot.potPence > 0) {
@@ -481,12 +493,36 @@ export function plainNote(advisor: Advisor, f: Figures, s: Suggestion[]): string
   const mine = s.filter((x) => x.advisor === advisor);
   if (advisor === "penny") {
     const trend = f.prev30.pence ? ` That's ${f.last30.pence >= f.prev30.pence ? "up from" : "down from"} ${money(f.prev30.pence)} the 30 days before.` : "";
-    const head = f.last30.jobs ? `Your finished jobs in the last 30 days are worth ${money(f.last30.pence)} (${f.last30.jobs} jobs).${trend}` : "No finished jobs in the last 30 days yet.";
+    const head = f.last30.jobs ? `Your finished jobs in the last 30 days are worth ${money(f.last30.pence)} (${count(f.last30.jobs)}).${trend}` : "No finished jobs in the last 30 days yet.";
     return mine.length ? `${head} ${mine.length === 1 ? "One thing" : `${mine.length} things`} worth a look below.` : `${head} Nothing needs your attention right now.`;
   }
-  const head = f.quietDays.length ? `You've got ${f.quietDays.length} quiet working day${f.quietDays.length === 1 ? "" : "s"} in the next 14.` : "Your next 14 days are looking busy.";
+  const head = f.quietDays.length ? `You've got ${f.quietDays.length} quiet working day${f.quietDays.length === 1 ? "" : "s"} in the next 14.` : f.bookedPct == null ? "Set your working hours and I can spot the gaps in your diary." : "You've got work in on every working day for the next 14 days.";
   return mine.length ? `${head} ${mine.length === 1 ? "One idea" : `${mine.length} ideas`} to bring in more work below.` : `${head} Keep it up.`;
 }
+
+/**
+ * The first thing Penny or the Gaffer says: the one fact that matters most today, by name.
+ * Written here in code, so it's always right, always current and never a paragraph.
+ */
+export function opening(advisor: Advisor, f: Figures, owner: string | null): string {
+  const name = owner?.trim().split(/\s+/)[0];
+  const to = name ? `, ${name}` : "";
+  if (advisor === "penny") {
+    if (f.owed.pence > 0) return `You've got ${money(f.owed.pence)} still to come in${to}.`;
+    if (f.cashFlow.bookedPence > 0) return `${money(f.cashFlow.bookedPence)} of work booked in${to}, and nobody owes you a penny.`;
+    if (f.last30.pence > 0) return `All paid up${to}. Let's get the next jobs in.`;
+    return `Your books are ready${to}. Let's get that first job on them.`;
+  }
+  const quiet = f.quietDays.length;
+  if (f.bookedPct == null) return `Set your working hours${to}, and I'll find the gaps.`;
+  if (f.bookedPct >= 85) return `You're nearly full${to}. Cracking work.`;
+  if (quiet >= 2) return `${quiet} quiet days coming up${to}. Let's fill them.`;
+  if (quiet === 1) return `Just the one quiet day coming up${to}: ${f.quietDays[0]}.`;
+  return `Work in every day for the next fortnight${to}. Keep it up.`;
+}
+
+/** Longer than this isn't something a person would say in passing, so it isn't shown in the speech bubble. */
+export const MAX_NOTE = 220;
 
 /** The few headline figures on each advisor's card. */
 export function advisorStats(advisor: Advisor, f: Figures): { label: string; value: string; note: string }[] {
@@ -496,7 +532,7 @@ export function advisorStats(advisor: Advisor, f: Figures): { label: string; val
       {
         label: f.lastMonth.label,
         value: money(f.lastMonth.pence),
-        note: f.lastMonth.profitPence != null ? `${f.lastMonth.jobs} jobs · about ${money(f.lastMonth.profitPence)} after usual costs` : `${f.lastMonth.jobs} jobs · add usual costs for profit`,
+        note: f.lastMonth.profitPence != null ? `${count(f.lastMonth.jobs)} · about ${money(f.lastMonth.profitPence)} after usual costs` : `${count(f.lastMonth.jobs)} · add usual costs for profit`,
       },
     ];
     if (f.taxPot.pct != null) stats.push({ label: `Tax pot (${f.taxPot.pct}%)`, value: money(f.taxPot.potPence ?? 0), note: `of ${money(f.taxPot.paidInThisMonthPence)} paid in ${f.taxPot.month}` });
@@ -505,7 +541,7 @@ export function advisorStats(advisor: Advisor, f: Figures): { label: string; val
   }
   return [
     { label: "Next 14 days", value: f.bookedPct == null ? "–" : `${f.bookedPct}%`, note: f.quietDays.length ? `booked · ${f.quietDays.length} quiet day${f.quietDays.length === 1 ? "" : "s"}` : "booked · no quiet days" },
-    { label: "Last 30 days", value: `${f.last30.jobs} jobs`, note: `${f.prev30.jobs} the 30 days before` },
+    { label: "Last 30 days", value: count(f.last30.jobs), note: `${f.prev30.jobs} the 30 days before` },
     { label: "Chats to bookings", value: f.chats.ratePct == null ? "–" : `${f.chats.ratePct}%`, note: `${f.chats.booked} of ${f.chats.started} in 30 days` },
   ];
 }

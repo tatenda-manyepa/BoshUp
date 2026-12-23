@@ -14,7 +14,8 @@ import type { Quote } from "@/lib/quotes/rules";
 import { QuoteChip } from "../../quotes/quote-card";
 import { quoteState } from "../../quotes/state";
 import { FlagButton } from "../flag-button";
-import { captionFrom, MediaBubble } from "./media";
+import { captionFrom } from "@/lib/job-photo-rules";
+import { MediaBubble } from "./media";
 
 export const metadata: Metadata = { title: "Chat" };
 

@@ -138,7 +138,7 @@ export function JoPanel({ name = "Jo", avatar = "jo" }: { name?: string; avatar?
         aria-controls="jo-panel"
         className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full bg-brand-700 py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_20px_40px_-18px_rgba(6,15,31,0.7)] transition duration-300 ease-out hover:-translate-y-0.5 md:bottom-6 md:right-6"
       >
-        <AssistantAvatar avatar={avatar} name={name} className="h-8 w-8 text-xs" />
+        <AssistantAvatar avatar={avatar} name={name} className="h-8 w-8 text-xs" alive />
         {open ? "Close" : `Ask ${name}`}
       </button>
 
@@ -151,7 +151,7 @@ export function JoPanel({ name = "Jo", avatar = "jo" }: { name?: string; avatar?
         >
           <header className="flex items-center justify-between gap-3 bg-brand-700 px-4 py-3 text-white">
             <div className="flex items-center gap-3">
-              <AssistantAvatar avatar={avatar} name={name} className="h-11 w-11 text-base" />
+              <AssistantAvatar avatar={avatar} name={name} className="h-11 w-11 text-base" alive />
               <div>
                 <p className="font-display text-lg font-bold leading-tight tracking-[-0.01em]">{name}</p>
                 <p className="flex items-center gap-1.5 text-xs text-white/70">

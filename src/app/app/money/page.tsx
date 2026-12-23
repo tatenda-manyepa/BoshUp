@@ -9,10 +9,11 @@ import { UpgradePrompt } from "@/components/upgrade-prompt";
 import { moneyPrompt } from "@/lib/upgrade-prompts";
 import { access, hasAdvisors, hasOwnerJo, planName } from "@/lib/plans";
 import { loadInsights } from "@/lib/advisors/run";
-import { advisorStats, plainNote } from "@/lib/advisors/insights";
+import { advisorStats, opening } from "@/lib/advisors/insights";
 import { taxYearOf, taxYearRange } from "@/lib/advisors/export";
 import { PennySettings } from "./penny-settings";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { BriefingPicture } from "./briefing";
 import { AdvisorCard } from "./advisors";
 import { formatPence } from "@/lib/templates";
 import { owedPence, poundsExact, receivedBetween, type PaidJob } from "@/lib/payment-rules";
@@ -292,7 +293,8 @@ export default async function MoneyPage() {
                 key={a}
                 advisor={a}
                 note={advisors.notes[a] ?? null}
-                fallback={plainNote(a, advisors.figures, advisors.suggestions)}
+                opening={opening(a, advisors.figures, business.owner_name)}
+                picture={<BriefingPicture advisor={a} figures={advisors.figures} />}
                 suggestions={advisors.suggestions.filter((x) => x.advisor === a)}
                 stats={advisorStats(a, advisors.figures)}
               >
@@ -300,6 +302,8 @@ export default async function MoneyPage() {
               </AdvisorCard>
             ))}
           </div>
+          {/* Said once for both, so their own words read like a person's. Please keep it: owners must be able to tell they're AI. */}
+          <p className="mt-3 text-xs text-muted">Penny and Frank are AI advisors. They only use your own BoshUp! figures. General information, not financial or tax advice.</p>
         </section>
       ) : (
         <section className="mt-8">

@@ -32,9 +32,3 @@ export function MediaBubble({ media }: { media: StoredMedia }) {
     </a>
   );
 }
-
-/** "[Sent a photo with the caption: the leak]" → "the leak"; other placeholders → nothing. */
-export function captionFrom(body: string): string | null {
-  if (!body.startsWith("[")) return body || null;
-  return /caption: ([\s\S]*)\]$/.exec(body)?.[1] ?? null;
-}

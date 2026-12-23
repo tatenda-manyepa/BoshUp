@@ -9,6 +9,7 @@ import { hasAdvisors, hasOwnerJo } from "@/lib/plans";
 import { pushToUsers } from "@/lib/push";
 import {
   ADVISORS,
+  MAX_NOTE,
   mondayBrief,
   advisorFacts,
   computeFigures,
@@ -91,7 +92,7 @@ function instructions(advisor: Advisor, business: Business): string {
       : `You are Frank, known as The Gaffer, the growth advisor inside BoshUp! for ${business.name}, a UK ${trade} business run by ${owner}. You talk like a straight, friendly site boss: practical, upbeat, no waffle.`;
   return `${who}
 
-Write a short note to ${owner} (2 to 4 sentences, under 90 words) about the figures you're given: what stands out and why the suggestions matter.
+Say one thing to ${owner}, the way a trusted colleague would in passing: one or two short sentences, under 30 words in all. Pick the single most useful point in the figures or suggestions and what it means for them. They already see the figures, a chart and the suggestions beside your words, so don't list or repeat numbers: use one at most, or none. Don't open with a greeting or their name.
 
 Rules:
 - Use only the numbers in the figures, exactly as given. Amounts ending in _pence are pence: write them as whole pounds (8000 is £80). Never work out new numbers, totals, averages or forecasts.
@@ -115,7 +116,7 @@ export async function writeNote(
 ): Promise<AdvisorNote> {
   const facts = advisorFacts(advisor, insights.figures, insights.suggestions);
   const ask = question
-    ? `\n\n${business.owner_name || "The owner"} asks: "${question}"\nAnswer that in 1 to 4 sentences using only these figures. If the figures can't answer it, say so plainly and say where they could look instead (their bank, Stripe, their accountant).`
+    ? `\n\n${business.owner_name || "The owner"} asks: "${question}"\nThis time, answer that in 1 to 3 short sentences using only these figures. If the figures can't answer it, say so plainly and say where they could look instead (their bank, Stripe, their accountant).`
     : "";
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: `Figures for ${business.name} (JSON):\n${JSON.stringify(facts)}${ask}` }];
   let body: string | null = null;
@@ -126,7 +127,7 @@ export async function writeNote(
       if (response.stop_reason === "refusal") break;
       const text = response.content.filter((c): c is Anthropic.TextBlock => c.type === "text").map((c) => c.text).join("\n").trim();
       const bad = unsupportedNumbers(text, facts);
-      problem = !text ? "empty" : bad.length ? `numbers not in the figures: ${bad.join(", ")}` : offLimits(text) ? "regulated advice" : null;
+      problem = !text ? "empty" : !question && text.length > MAX_NOTE ? "too long: keep it under 30 words" : bad.length ? `numbers not in the figures: ${bad.join(", ")}` : offLimits(text) ? "regulated advice" : null;
       if (!problem) body = text;
       else {
         messages.push({ role: "assistant", content: text || "(empty)" }, { role: "user", content: `That note can't be shown: ${problem}. Write it again following the rules, using only numbers from the figures.` });
