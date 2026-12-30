@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { access, isSuspended, type BillingFields } from "./plans";
+import { access, hasAnyPlan, isSuspended, type BillingFields } from "./plans";
 
 export type Role = "owner" | "staff";
 
@@ -8,10 +8,16 @@ export const INVITE_DAYS = 14;
 /** Team members besides the owner. */
 export const MAX_TEAM = 10;
 
+/** Passing a job to another tradesperson, by link, comes with every plan (and the trial). */
+export function canPassJobsOn(b: BillingFields, now = new Date()): boolean {
+  return hasAnyPlan(b, now);
+}
+
 /**
- * A team and passing jobs on come with Growth, and with the free trial so
- * everyone can try them. People already on a team keep access to their jobs
- * whatever the plan; only inviting and passing new jobs on is gated.
+ * A team (people with their own login and diary) comes with Growth, and with
+ * the free trial so everyone can try it. People already on a team keep access
+ * to their jobs whatever the plan; only inviting and assigning new jobs to
+ * team members is gated.
  */
 export function hasTeam(b: BillingFields, now = new Date()): boolean {
   if (isSuspended(b)) return false;

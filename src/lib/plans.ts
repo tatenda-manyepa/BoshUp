@@ -18,7 +18,7 @@ export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string
     pence: 2900,
     tagline: "I'm losing jobs.",
     blurb: "Books jobs on WhatsApp, sends quotes from photos and takes deposits. One extra job could cover the month.",
-    features: ["WhatsApp booking assistant", "Missed-call text-back", "BoshUp! app and diary", "JobQuote: photo-to-quote", "JobPay: deposits and payment links", "Booking page: a link to share, not a website", "One-page trade website with booking", "Business email and hosting", "Set up in about 15 minutes"],
+    features: ["WhatsApp booking assistant", "Missed-call text-back", "BoshUp! app and diary", "JobQuote: photo-to-quote", "JobPay: deposits and payment links", "Pass jobs on to other tradespeople", "Booking page: a link to share, not a website", "One-page trade website with booking", "Business email and hosting", "Set up in about 15 minutes"],
   },
   {
     id: "pro",
@@ -50,7 +50,7 @@ export const PLANS: { id: PaidPlan; name: string; pence: number; tagline: string
       "JobShow: up to 8 social posts a month",
       "The Gaffer: your AI growth guy",
       "The Books: your AI money whizz",
-      "Your team: pass jobs on",
+      "Your team: their own logins and diaries",
       "Weekly priorities in your Monday Brief",
       "Accounting and bank connections",
     ],
@@ -124,7 +124,7 @@ export function canAnswerCustomers(b: BillingFields, now = new Date()): boolean 
   return access(b, now).state !== "ended";
 }
 
-/** Comes with every plan and the free trial (JobQuote, payment links, deposits). */
+/** Comes with every plan and the free trial (JobQuote, payment links, deposits, passing jobs on). */
 export function hasAnyPlan(b: BillingFields, now = new Date()): boolean {
   return !isSuspended(b) && access(b, now).state !== "ended";
 }

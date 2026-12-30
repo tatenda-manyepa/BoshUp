@@ -73,7 +73,7 @@ export default async function TeamPage() {
         )
       ) : (
         <Notice tone="info">
-          A team and passing jobs to subcontractors come with Growth. <Link className="link" href="/app/settings/billing">See plans</Link>
+          Your own team, with their own logins and diaries, comes with Growth. You can already pass jobs to other tradespeople on any plan: tap Pass on next to a job in the Diary. <Link className="link" href="/app/settings/billing">See plans</Link>
         </Notice>
       )}
     </div>

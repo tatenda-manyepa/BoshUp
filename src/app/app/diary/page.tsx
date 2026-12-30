@@ -7,7 +7,7 @@ import { fmtTime } from "@/lib/format";
 import { dayRoute } from "@/lib/route";
 import { CancelButton, RefundButton } from "../booking-actions";
 import { smsConfigured } from "@/lib/sms";
-import { doerLabel, inviteState } from "@/lib/team";
+import { doerLabel, hasTeam, inviteState } from "@/lib/team";
 import { NewBooking } from "./new-booking";
 import { CalendarLink } from "../calendar-link";
 import { Directions } from "../directions";
@@ -89,6 +89,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
   const team = (people ?? []).map((p) => ({ id: p.user_id as string, name: p.role === "owner" ? business.owner_name || "Me" : (p.display_name as string | null) || "Team member", owner: p.role === "owner" }));
   const names = Object.fromEntries(team.map((t) => [t.id, t.name]));
   const hasTeamMembers = team.length > 1;
+  const teamOn = hasTeam(business);
   // Whose diary: everyone (owner default), "me", or one person. Team members start on their own.
   const view = typeof who === "string" ? who : isOwner ? "all" : "me";
   const isMine = (b: Row) => (isOwner ? !b.assigned_to && !b.sub_name : b.assigned_to === userId);
@@ -199,7 +200,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/app/diary"
                         {b.conversation_id && <Link className="link text-xs" href={`/app/inbox/${b.conversation_id}`}>Chat</Link>}
                         {["pending", "confirmed"].includes(b.status) && <Directions place={b} />}
                         {isOwner && ["pending", "confirmed"].includes(b.status) && (
-                          <PassOn id={b.id} invited={invited} smsOn={smsOn} waConnected={waConnected} members={team.map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
+                          <PassOn id={b.id} teamOn={teamOn} invited={invited} smsOn={smsOn} waConnected={waConnected} members={team.filter((t) => teamOn || t.owner || t.id === b.assigned_to).map((t) => ({ id: t.owner ? business.owner_id : t.id, name: t.owner ? `${t.name} (me)` : t.name }))} current={b.assigned_to ?? (b.sub_name ? null : business.owner_id)} isPassed={Boolean(b.assigned_to || b.sub_name)} />
                         )}
                         {isOwner && b.deposit_status === "paid" && <RefundButton id={b.id} full={Boolean(b.deposit_full)} />}
                         {isOwner && !(b.deposit_full && b.deposit_status === "paid") && (b.status === "completed" || (b.status === "confirmed" && Date.parse(b.starts_at) <= now)) && (

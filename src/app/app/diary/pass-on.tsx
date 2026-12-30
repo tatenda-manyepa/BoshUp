@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { finishWhatsAppTab, openWhatsAppTab, pickVia, SendVia, type Via } from "@/components/send-via";
 import { assignBooking, inviteFromJob, markCustomerTold, passToOutside } from "../team-actions";
@@ -9,13 +10,14 @@ type Msg = { ok: boolean; text: string; wa?: string | null; link?: string };
 
 const blank = { name: "", phone: "", email: "", note: "" };
 
-/** Pass a job to a team member or someone outside BoshUp!, invite someone to the team, or take it back. */
+/** Pass a job to another tradesperson (every plan) or a team member (Growth), invite someone to the team, or take it back. */
 export function PassOn({
   id,
   members,
   invited = [],
   current,
   isPassed,
+  teamOn,
   smsOn = false,
   waConnected = false,
 }: {
@@ -24,6 +26,8 @@ export function PassOn({
   invited?: string[];
   current: string | null;
   isPassed: boolean;
+  /** Their plan has a team; without one they can still pass jobs to others by link. */
+  teamOn: boolean;
   smsOn?: boolean;
   waConnected?: boolean;
 }) {
@@ -164,32 +168,40 @@ export function PassOn({
                   {m.id === current ? " ✓" : ""}
                 </button>
               ))}
-              {invited.map((n) => (
+              {teamOn && invited.map((n) => (
                 <p key={n} className="rounded-xl px-3 py-2 text-muted">
                   {n} <span className="text-xs">· hasn&apos;t joined yet</span>
                 </p>
               ))}
               <button type="button" onClick={() => setMode("outside")} className="rounded-xl px-3 py-2 text-left transition duration-200 hover:bg-sun-50">
-                Someone outside BoshUp!…
+                Another tradesperson…
               </button>
-              <button type="button" onClick={() => setMode("invite")} className="rounded-xl px-3 py-2 text-left font-semibold text-brand-700 transition duration-200 hover:bg-sun-50">
-                + Invite someone to my team…
-              </button>
+              {teamOn ? (
+                <button type="button" onClick={() => setMode("invite")} className="rounded-xl px-3 py-2 text-left font-semibold text-brand-700 transition duration-200 hover:bg-sun-50">
+                  + Invite someone to my team…
+                </button>
+              ) : (
+                <p className="px-3 py-1 text-xs text-muted">
+                  Want a team with their own logins and diaries? That comes with Growth. <Link className="link" href="/app/settings/billing">See plans</Link>
+                </p>
+              )}
               <div className="mt-2 border-t border-line pt-2">{tellBox}</div>
-              {invited.length > 0 && <p className="mt-1 text-xs text-muted">Invited people show here to pick once they&apos;ve joined.</p>}
+              {teamOn && invited.length > 0 && <p className="mt-1 text-xs text-muted">Invited people show here to pick once they&apos;ve joined.</p>}
             </div>
           )}
           {mode === "outside" && (
             <div className="grid gap-2">
-              <p className="text-xs font-semibold text-muted">Pass to someone outside BoshUp!</p>
+              <p className="text-xs font-semibold text-muted">Pass to another tradesperson</p>
               {fields}
               <textarea className="input" rows={2} placeholder="Note for them (optional)" value={p.note} onChange={(e) => setP({ ...p, note: e.target.value })} maxLength={500} />
               <p className="text-xs text-muted">They get the job details and a yes/no button. The customer&apos;s contact details show only once they say yes. We remind them the day before.</p>
               {tellBox}
-              <label className="flex cursor-pointer items-start gap-2 text-xs text-muted">
-                <input type="checkbox" checked={alsoInvite} onChange={(e) => setAlsoInvite(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-brand-700" />
-                <span>Also invite them to my team (free for them). After they say yes, they&apos;re taken straight to joining, and this job moves into their own diary.</span>
-              </label>
+              {teamOn && (
+                <label className="flex cursor-pointer items-start gap-2 text-xs text-muted">
+                  <input type="checkbox" checked={alsoInvite} onChange={(e) => setAlsoInvite(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-brand-700" />
+                  <span>Also invite them to my team (free for them). After they say yes, they&apos;re taken straight to joining, and this job moves into their own diary.</span>
+                </label>
+              )}
               <div className="flex justify-between gap-2">
                 <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setMode("menu")}>Back</button>
                 <button type="button" className="btn-primary px-3 py-1.5 text-xs" disabled={pending || !canSend} onClick={sendOutside}>

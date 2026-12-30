@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doerLabel, hasTeam, inviteState, newToken, waDigits } from "./team";
+import { canPassJobsOn, doerLabel, hasTeam, inviteState, newToken, waDigits } from "./team";
 
 const base = { plan: "trial", created_at: new Date().toISOString(), subscription_status: null, current_period_end: null, whatsapp_off_at: null, suspended_at: null } as never;
 
@@ -8,6 +8,10 @@ describe("team", () => {
     expect(hasTeam(base)).toBe(true);
     expect(hasTeam({ ...(base as object), plan: "growth", subscription_status: "active" } as never)).toBe(true);
     expect(hasTeam({ ...(base as object), plan: "pro", subscription_status: "active" } as never)).toBe(false);
+  });
+  it("passing a job to another tradesperson comes with every plan", () => {
+    const on = (["trial", "starter", "pro", "growth", "cancelled"] as const).filter((plan) => canPassJobsOn({ ...(base as object), plan } as never));
+    expect(on).toEqual(["trial", "starter", "pro", "growth"]);
   });
   it("knows when an invite can't be used", () => {
     const now = new Date("2027-01-20T12:00:00Z");

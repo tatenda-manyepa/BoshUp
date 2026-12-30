@@ -23,6 +23,6 @@ export function todayPrompt(plan: Plan, jobs: { status: string }[]): UpgradeProm
     if (jobs.some((j) => j.status === "completed")) return { plan: "Pro", title: "Job done? Pro asks how it went", text: "Your customer gets a quick follow-up, and happy ones are asked for a Google review." };
     if (toDo) return { plan: "Pro", title: "Got everything for the job?", text: "Pro sends a checklist to your phone before each job, so nothing gets left behind." };
   }
-  if (plan === "pro" && toDo >= BUSY_DAY_JOBS) return { plan: "Growth", title: "Busy day? Share it out", text: "Growth lets you add a team and pass jobs on, and everyone sees their own work." };
+  if (plan === "pro" && toDo >= BUSY_DAY_JOBS) return { plan: "Growth", title: "Busy day? Share it out", text: "Growth gives your team their own logins and diaries, so you can share the day out in a tap." };
   return null;
 }

@@ -47,6 +47,15 @@ const FAQS: { id: string; q: string; a: React.ReactNode }[] = [
     ),
   },
   {
+    id: "pass-on",
+    q: "Can I pass a job to another tradesperson?",
+    a: (
+      <p>
+        Yes, on every plan. In the Diary, tap <strong>Pass on</strong> next to the job, then <strong>Another tradesperson</strong>. They get the details and a yes or no button, and you get an alert when they answer. They only see the customer&apos;s contact details once they say yes, and they don&apos;t need BoshUp!. On Growth and the free trial you can also have a team, with their own logins and diaries.
+      </p>
+    ),
+  },
+  {
     id: "booking-page",
     q: "Is my booking page a website?",
     a: (

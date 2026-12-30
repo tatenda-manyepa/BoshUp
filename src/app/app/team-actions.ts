@@ -8,7 +8,7 @@ import { tellCustomer } from "@/lib/handoff-messages";
 import { pushToUsers } from "@/lib/push";
 import { sendSms } from "@/lib/sms";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { hasTeam, MAX_TEAM, newToken, waDigits } from "@/lib/team";
+import { canPassJobsOn, hasTeam, MAX_TEAM, newToken, waDigits } from "@/lib/team";
 import { emailInvite, emailJobOffer, emailTeamJob } from "@/lib/team-email";
 import { sendJobOfferWhatsApp } from "@/lib/whatsapp/handoff-template";
 import type { ActionResult } from "./actions";
@@ -116,7 +116,7 @@ async function loadBooking(id: string, businessId: string) {
 /** Give a job to a team member (or back to yourself with null). */
 export async function assignBooking(id: string, memberId: string | null, tell = true): Promise<ActionResult> {
   const { business, userId } = await requireTeamOwner();
-  if (memberId && !hasTeam(business)) return { ok: false, error: "Passing jobs on comes with the Growth plan." };
+  if (memberId && memberId !== business.owner_id && !hasTeam(business)) return { ok: false, error: "Your own team comes with the Growth plan. You can still pass this job on: pick \"Another tradesperson\"." };
   const { db, booking } = await loadBooking(id, business.id);
   if (!booking) return { ok: false, error: "That booking has gone." };
   const toMe = !memberId || memberId === userId || memberId === business.owner_id;
@@ -203,7 +203,7 @@ export type PassResult = { ok: true; sentVia: ("whatsapp" | "text" | "email")[];
  */
 export async function passToOutside(id: string, input: { sub_name: string; sub_phone?: string; sub_email?: string; handoff_note?: string; send_via?: "whatsapp" | "text" | "email"; tell_customer?: boolean; invite_to_team?: boolean }): Promise<PassResult> {
   const { business, userId, email: myEmail } = await requireTeamOwner();
-  if (!hasTeam(business)) return { ok: false, error: "Passing jobs on comes with the Growth plan." };
+  if (!canPassJobsOn(business)) return { ok: false, error: "Pick a plan to pass jobs on." };
   const parsed = Outside.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const { sub_name, sub_phone, sub_email, handoff_note, send_via, tell_customer, invite_to_team } = parsed.data;
@@ -214,7 +214,7 @@ export async function passToOutside(id: string, input: { sub_name: string; sub_p
   // Asked to join the team too: the invite rides along with the job, and the
   // job page takes them to joining as soon as they say yes.
   let teamInviteId: string | null = null;
-  if (invite_to_team) {
+  if (invite_to_team && hasTeam(business)) {
     const { data: inv, error: invErr } = await db
       .from("team_invites")
       .insert({ business_id: business.id, email: sub_email || null, phone: digits ? `+${digits}` : null, display_name: sub_name, token: newToken(), invited_by: userId })
