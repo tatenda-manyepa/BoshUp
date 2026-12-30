@@ -255,7 +255,10 @@ export default async function TodayPage({ searchParams }: PageProps<"/app">) {
               ))}
             </div>
           ) : (
-            <Empty title="No jobs today">New bookings appear here and in your diary.</Empty>
+            <Empty title="No jobs today">
+              New bookings appear here and in your diary.
+              {isOwner && <> Got a gap? See <Link className="link" href="/app/find-work">where to find work</Link>.</>}
+            </Empty>
           )}
           {isOwner && <UpgradePrompt prompt={todayPrompt(business.plan, todayJobs)} />}
         </section>
